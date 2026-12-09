@@ -1,0 +1,121 @@
+.markdown-answer {
+  overflow-wrap: anywhere;
+  color: #55596d;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.markdown-answer > :first-child {
+  margin-top: 0;
+}
+
+.markdown-answer > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-answer h1,
+.markdown-answer h2,
+.markdown-answer h3,
+.markdown-answer h4 {
+  margin: 1.4em 0 0.55em;
+  color: #303248;
+  font-weight: 680;
+  line-height: 1.35;
+}
+
+.markdown-answer h1 {
+  font-size: 1.45em;
+}
+
+.markdown-answer h2 {
+  font-size: 1.25em;
+}
+
+.markdown-answer h3,
+.markdown-answer h4 {
+  font-size: 1.08em;
+}
+
+.markdown-answer p,
+.markdown-answer ul,
+.markdown-answer ol,
+.markdown-answer blockquote,
+.markdown-answer table,
+.markdown-answer pre {
+  margin: 0.9em 0;
+}
+
+.markdown-answer ul,
+.markdown-answer ol {
+  padding-left: 1.5em;
+}
+
+.markdown-answer ul {
+  list-style: disc;
+}
+
+.markdown-answer ol {
+  list-style: decimal;
+}
+
+.markdown-answer blockquote {
+  border-left: 3px solid #d8d5ff;
+  padding-left: 1em;
+  color: #7771a9;
+}
+
+.markdown-answer a {
+  color: #5148c0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-answer :not(pre) > code {
+  border-radius: 0.35em;
+  padding: 0.12em 0.35em;
+  color: #5148a8;
+  background: #f1f0ff;
+  font-size: 0.92em;
+}
+
+.markdown-answer pre {
+  overflow-x: auto;
+  border: 1px solid #eaebf2;
+  border-radius: 0.8em;
+  padding: 1em;
+  color: #e8e8f2;
+  background: #22243a;
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+
+.markdown-answer pre code {
+  color: inherit;
+}
+
+.markdown-answer table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.markdown-answer th,
+.markdown-answer td {
+  border: 1px solid #e4e5ee;
+  padding: 0.5em 0.75em;
+  text-align: left;
+}
+
+.markdown-answer th {
+  color: #393b50;
+  background: #f7f7fb;
+}
+
+.answer-plain-text {
+  overflow-wrap: anywhere;
+  color: #55596d;
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}

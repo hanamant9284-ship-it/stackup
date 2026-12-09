@@ -1,0 +1,25 @@
+{
+  "name": "developer-prep",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0",
+    "npm": ">=10"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/web",
+    "apps/api"
+  ],
+  "scripts": {
+    "dev": "npm run build --workspace @developer-prep/shared && npm run dev --workspace @developer-prep/web",
+    "dev:api": "npm run build --workspace @developer-prep/shared && npm run dev --workspace @developer-prep/api",
+    "start:api": "npm run build --workspace @developer-prep/shared && npm run start --workspace @developer-prep/api",
+    "build": "npm run build --workspace @developer-prep/shared && npm run build --workspace @developer-prep/web && npm run build --workspace @developer-prep/api",
+    "test": "npm run build --workspace @developer-prep/shared && npm run test --workspace @developer-prep/shared && npm run test --workspace @developer-prep/web && npm run test --workspace @developer-prep/api",
+    "lint": "npm run lint --workspace @developer-prep/shared && npm run lint --workspace @developer-prep/web && npm run lint --workspace @developer-prep/api",
+    "typecheck": "npm run build --workspace @developer-prep/shared && npm run typecheck --workspace @developer-prep/shared && npm run typecheck --workspace @developer-prep/web && npm run typecheck --workspace @developer-prep/api",
+    "format": "npm run format --workspaces --if-present",
+    "format:check": "npm run format:check --workspaces --if-present"
+  }
+}
