@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   CreatePracticeSessionInputSchema,
   PracticeEligibleQuestionCountQuerySchema,
+  PracticeFlashcardDeckQuerySchema,
+  PracticeFlashcardDeckSchema,
+  PracticeMetricsSchema,
   PracticeSessionSchema,
 } from './practice-session.ts'
 
@@ -59,6 +62,34 @@ describe('practice session contracts', () => {
     ).toBe(false)
   })
 
+  it('validates flashcard deck filters and excludes answer content from cards', () => {
+    expect(
+      PracticeFlashcardDeckQuerySchema.parse({
+        topicIds: topicId,
+        difficulty: 'MEDIUM',
+        questionCount: '5',
+      }),
+    ).toEqual({
+      topicIds: [topicId],
+      difficulty: 'MEDIUM',
+      questionCount: '5',
+    })
+    expect(
+      PracticeFlashcardDeckSchema.safeParse([
+        { questionId, title: 'Explain closures' },
+      ]).success,
+    ).toBe(true)
+    expect(
+      PracticeFlashcardDeckSchema.safeParse([
+        {
+          questionId,
+          title: 'Explain closures',
+          answer: { shortAnswer: 'A function with its captured scope.' },
+        },
+      ]).success,
+    ).toBe(false)
+  })
+
   it('rejects duplicate question snapshots and inconsistent confidence status', () => {
     expect(createSession([question, question]).success).toBe(false)
     expect(createSession([{ ...question, status: 'ANSWERED' }]).success).toBe(
@@ -68,5 +99,30 @@ describe('practice session contracts', () => {
       createSession([{ ...question, status: 'ANSWERED', confidence: 'L3' }])
         .success,
     ).toBe(true)
+  })
+
+  it('validates aggregate metrics and seven recent activity days', () => {
+    const metrics = {
+      totalSessions: 1,
+      completedSessions: 1,
+      inProgressSessions: 0,
+      totalQuestions: 2,
+      answeredQuestions: 1,
+      skippedQuestions: 0,
+      pendingQuestions: 1,
+      confidenceDistribution: { L1: 0, L2: 1, L3: 0, L4: 0 },
+      recentActivity: Array.from({ length: 7 }, (_, index) => ({
+        date: `2026-12-${String(index + 9).padStart(2, '0')}`,
+        sessionsStarted: index === 6 ? 1 : 0,
+      })),
+    }
+
+    expect(PracticeMetricsSchema.parse(metrics)).toEqual(metrics)
+    expect(
+      PracticeMetricsSchema.safeParse({
+        ...metrics,
+        recentActivity: metrics.recentActivity.slice(1),
+      }).success,
+    ).toBe(false)
   })
 })

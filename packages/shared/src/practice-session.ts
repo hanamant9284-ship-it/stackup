@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { apiSuccessResponseSchema } from './api-contracts.ts'
 import { QuestionDifficultySchema } from './enums.ts'
+import { QuestionAnswerSchema } from './question.ts'
 import { IsoDateTimeSchema, MongoObjectIdSchema } from './scalars.ts'
 
 export const PracticeSessionStatusSchema = z.enum(['IN_PROGRESS', 'COMPLETED'])
@@ -134,13 +135,7 @@ export const PracticeQuestionSchema = z
     status: PracticeAttemptStatusSchema,
     confidence: PracticeConfidenceSchema.optional(),
     revealedAt: IsoDateTimeSchema.optional(),
-    answer: z
-      .object({
-        content: z.string(),
-        format: z.enum(['MARKDOWN', 'PLAIN_TEXT']),
-      })
-      .strict()
-      .optional(),
+    answer: QuestionAnswerSchema.optional(),
   })
   .strict()
 export type PracticeQuestion = z.infer<typeof PracticeQuestionSchema>
@@ -153,6 +148,28 @@ export const PracticeConfidenceDistributionSchema = z
     L4: z.number().int().nonnegative(),
   })
   .strict()
+
+export const PracticeMetricsActivityDaySchema = z
+  .object({
+    date: z.iso.date(),
+    sessionsStarted: z.number().int().nonnegative(),
+  })
+  .strict()
+
+export const PracticeMetricsSchema = z
+  .object({
+    totalSessions: z.number().int().nonnegative(),
+    completedSessions: z.number().int().nonnegative(),
+    inProgressSessions: z.number().int().nonnegative(),
+    totalQuestions: z.number().int().nonnegative(),
+    answeredQuestions: z.number().int().nonnegative(),
+    skippedQuestions: z.number().int().nonnegative(),
+    pendingQuestions: z.number().int().nonnegative(),
+    confidenceDistribution: PracticeConfidenceDistributionSchema,
+    recentActivity: z.array(PracticeMetricsActivityDaySchema).length(7),
+  })
+  .strict()
+export type PracticeMetrics = z.infer<typeof PracticeMetricsSchema>
 
 export const PracticeSessionSummarySchema = z
   .object({
@@ -194,6 +211,26 @@ export const PracticeEligibleQuestionCountSchema = z
   .object({ count: z.number().int().nonnegative() })
   .strict()
 
+export const PracticeFlashcardSchema = z
+  .object({
+    questionId: MongoObjectIdSchema,
+    title: z.string(),
+  })
+  .strict()
+export type PracticeFlashcard = z.infer<typeof PracticeFlashcardSchema>
+
+export const PracticeFlashcardDeckSchema = z
+  .array(PracticeFlashcardSchema)
+  .min(1)
+
+export const PracticeFlashcardDeckQuerySchema =
+  PracticeEligibleQuestionCountQuerySchema.extend({
+    questionCount: PracticeQuestionCountSchema.default('10'),
+  }).strict()
+export type PracticeFlashcardDeckQuery = z.output<
+  typeof PracticeFlashcardDeckQuerySchema
+>
+
 export const PracticeSessionQuestionParamsSchema = z
   .object({
     id: MongoObjectIdSchema,
@@ -223,6 +260,9 @@ export const PracticeQuestionResponseSchema = apiSuccessResponseSchema(
 )
 export const PracticeSessionSummaryResponseSchema = apiSuccessResponseSchema(
   PracticeSessionSummarySchema,
+)
+export const PracticeMetricsResponseSchema = apiSuccessResponseSchema(
+  PracticeMetricsSchema,
 )
 export const PracticeEligibleQuestionCountResponseSchema =
   apiSuccessResponseSchema(PracticeEligibleQuestionCountSchema)

@@ -17,6 +17,9 @@ export const QuestionAnswerSchema = z
   .object({
     content: z.string(),
     format: AnswerFormatSchema,
+    shortAnswer: z.string().optional(),
+    mainPoints: z.string().optional(),
+    memoryMap: z.string().optional(),
   })
   .strict()
 
@@ -26,6 +29,9 @@ export const QuestionAnswerInputSchema = z
   .object({
     content: z.string(),
     format: AnswerFormatSchema.default('MARKDOWN'),
+    shortAnswer: z.string().optional(),
+    mainPoints: z.string().optional(),
+    memoryMap: z.string().optional(),
   })
   .strict()
 
@@ -39,6 +45,8 @@ const QuestionFieldsSchema = z.object({
   difficulty: QuestionDifficultySchema,
   tagIds: z.array(MongoObjectIdSchema),
   status: QuestionStatusSchema,
+  isCompleted: z.boolean().default(false),
+  isPrivate: z.boolean().optional(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 })
@@ -84,6 +92,22 @@ export const UpdateQuestionInputSchema = z
 
 export type UpdateQuestionInput = z.output<typeof UpdateQuestionInputSchema>
 
+export const QuestionCompletionInputSchema = z
+  .object({ isCompleted: z.boolean() })
+  .strict()
+
+export type QuestionCompletionInput = z.infer<typeof
+  QuestionCompletionInputSchema>
+
+export const QuestionCompletionStatusSchema = z.enum([
+  'COMPLETED',
+  'UNCOMPLETED',
+])
+
+export type QuestionCompletionStatus = z.infer<
+  typeof QuestionCompletionStatusSchema
+>
+
 export const QuestionIdParamsSchema = z
   .object({ id: MongoObjectIdSchema })
   .strict()
@@ -92,14 +116,11 @@ export const QuestionAnswerStatusSchema = z.enum(['ANSWERED', 'UNANSWERED'])
 
 export type QuestionAnswerStatus = z.infer<typeof QuestionAnswerStatusSchema>
 
-const includeArchivedQuerySchema = z.preprocess(
-  (value) => {
-    if (value === 'true') return true
-    if (value === 'false') return false
-    return value
-  },
-  z.boolean().default(false),
-)
+const includeArchivedQuerySchema = z.preprocess((value) => {
+  if (value === 'true') return true
+  if (value === 'false') return false
+  return value
+}, z.boolean().default(false))
 
 const tagIdsQuerySchema = z.preprocess((value) => {
   if (typeof value === 'string') {
@@ -115,6 +136,7 @@ export const QuestionListQuerySchema = z
     difficulty: QuestionDifficultySchema.optional(),
     tagIds: tagIdsQuerySchema,
     answerStatus: QuestionAnswerStatusSchema.optional(),
+    completionStatus: QuestionCompletionStatusSchema.optional(),
     includeArchived: includeArchivedQuerySchema,
     search: z.string().trim().max(100).optional(),
     sortBy: z

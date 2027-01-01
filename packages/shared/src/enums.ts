@@ -4,6 +4,7 @@ export const ApiErrorCodeSchema = z.enum([
   'BAD_REQUEST',
   'VALIDATION_ERROR',
   'INVALID_JSON',
+  'UNAUTHORIZED',
   'NOT_FOUND',
   'CONFLICT',
   'INTERNAL_ERROR',
