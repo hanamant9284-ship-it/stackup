@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Developer Prep",
-    "slug": "developer-prep",
+    "name": "StackUp",
+    "slug": "stackup",
     "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,7 +10,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.developerprep.app",
+      "package": "com.stackup.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
