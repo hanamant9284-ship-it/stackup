@@ -7,6 +7,8 @@ import {
   completePracticeSessionRequestSchemas,
   countEligiblePracticeQuestionsRequestSchemas,
   createPracticeSessionRequestSchemas,
+  flashcardCountRequestSchemas,
+  flashcardDeckRequestSchemas,
   listPracticeSessionsRequestSchemas,
   practiceSessionIdRequestSchemas,
   practiceSessionQuestionRequestSchemas,
@@ -25,6 +27,11 @@ export function createPracticeSessionController(
       sendSuccess(response, sessions)
     }) satisfies RequestHandler,
 
+    metrics: (async (_request, response) => {
+      const metrics = await service.metrics()
+      sendSuccess(response, metrics)
+    }) satisfies RequestHandler,
+
     countEligibleQuestions: (async (_request, response) => {
       const { query } = getValidatedRequest(
         response,
@@ -32,6 +39,24 @@ export function createPracticeSessionController(
       )
       const count = await service.countEligibleQuestions(query)
       sendSuccess(response, count)
+    }) satisfies RequestHandler,
+
+    countEligibleFlashcards: (async (_request, response) => {
+      const { query } = getValidatedRequest(
+        response,
+        flashcardCountRequestSchemas,
+      )
+      const count = await service.countEligibleFlashcards(query)
+      sendSuccess(response, count)
+    }) satisfies RequestHandler,
+
+    flashcards: (async (_request, response) => {
+      const { query } = getValidatedRequest(
+        response,
+        flashcardDeckRequestSchemas,
+      )
+      const flashcards = await service.selectFlashcards(query)
+      sendSuccess(response, flashcards)
     }) satisfies RequestHandler,
 
     create: (async (_request, response) => {

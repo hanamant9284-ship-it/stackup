@@ -13,15 +13,28 @@ describe('QuestionModel', () => {
     const question = new QuestionModel({
       ...validQuestion,
       title: '  What is a closure?  ',
-      answer: { content: '' },
+      answer: {
+        content: '',
+        shortAnswer: 'A function with its lexical environment.',
+        mainPoints: 'Function; lexical scope',
+        memoryMap: 'Function -> scope -> captured variables',
+      },
     })
 
     await expect(question.validate()).resolves.toBeUndefined()
     expect(question.title).toBe('What is a closure?')
     expect(question.tagIds).toEqual([])
     expect(question.status).toBe('ACTIVE')
+    expect(question.isCompleted).toBe(false)
     expect(question.answer?.content).toBe('')
     expect(question.answer?.format).toBe('MARKDOWN')
+    expect(question.answer?.shortAnswer).toBe(
+      'A function with its lexical environment.',
+    )
+    expect(question.answer?.mainPoints).toBe('Function; lexical scope')
+    expect(question.answer?.memoryMap).toBe(
+      'Function -> scope -> captured variables',
+    )
   })
 
   it('requires title, technology, topic, and difficulty', async () => {

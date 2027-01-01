@@ -6,8 +6,17 @@ const environmentSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
-  MONGODB_URI: z.string().trim().min(1),
-  CORS_ORIGIN: z.string().url().default('http://localhost:5173'),
+  MONGODB_URI: z
+    .string()
+    .trim()
+    .min(1)
+    .default('mongodb://127.0.0.1:27017/developer-prep'),
+  CORS_ORIGIN: z
+    .string()
+    .trim()
+    .min(1)
+    .default('http://localhost:8081,http://localhost:5173'),
+  PRIVATE_PASSWORD_HASH: z.string().trim().optional(),
 })
 
 const result = environmentSchema.safeParse(process.env)

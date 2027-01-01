@@ -41,11 +41,20 @@ describe('question validation', () => {
       answer: {
         content: 'A closure retains lexical scope.',
         format: 'PLAIN_TEXT',
+        shortAnswer: 'A function plus the scope it captured.',
+        mainPoints: 'Function; captured variables',
+        memoryMap: 'Function -> lexical scope -> captured bindings',
       },
     })
 
     expect(parsed.tagNames).toHaveLength(2)
-    expect(parsed.answer?.format).toBe('PLAIN_TEXT')
+    expect(parsed.answer).toEqual({
+      content: 'A closure retains lexical scope.',
+      format: 'PLAIN_TEXT',
+      shortAnswer: 'A function plus the scope it captured.',
+      mainPoints: 'Function; captured variables',
+      memoryMap: 'Function -> lexical scope -> captured bindings',
+    })
   })
 
   it('rejects answer content in list items', () => {

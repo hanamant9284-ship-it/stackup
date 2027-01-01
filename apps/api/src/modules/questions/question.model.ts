@@ -9,6 +9,9 @@ import {
 const questionAnswerSchema = new Schema(
   {
     content: { type: String, default: undefined },
+    shortAnswer: { type: String, default: undefined },
+    mainPoints: { type: String, default: undefined },
+    memoryMap: { type: String, default: undefined },
     format: {
       type: String,
       enum: AnswerFormatSchema.options,
@@ -49,11 +52,21 @@ const questionSchema = new Schema(
       default: [],
     },
     answer: { type: questionAnswerSchema, default: undefined },
+    isCompleted: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
     status: {
       type: String,
       enum: QuestionStatusSchema.options,
       required: true,
       default: 'ACTIVE',
+    },
+    isPrivate: {
+      type: Boolean,
+      required: true,
+      default: false,
     },
   },
   { timestamps: true },

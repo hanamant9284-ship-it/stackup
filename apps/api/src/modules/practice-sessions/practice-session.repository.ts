@@ -1,10 +1,13 @@
 import type {
   CreatePracticeSessionInput,
   MongoObjectId,
+  PracticeFlashcard,
   PracticeQuestion,
+  PracticeConfidence,
   PracticeSession,
   PracticeSessionListItem,
   PracticeSessionQuestion,
+  PracticeSessionStatus,
   UpdatePracticeAttemptInput,
 } from '@developer-prep/shared'
 import {
@@ -14,6 +17,7 @@ import {
   PracticeSessionSchema,
   serializeDate,
 } from '@developer-prep/shared'
+import { Types } from 'mongoose'
 import { QuestionModel } from '../questions/question.model.ts'
 import { TopicModel } from '../topics/topic.model.ts'
 import { PracticeSessionModel } from './practice-session.model.ts'
@@ -30,11 +34,17 @@ export interface PracticeSessionCreateRecord extends CreatePracticeSessionInput 
 export interface PracticeSessionRepository {
   existingTopicIds(ids: MongoObjectId[]): Promise<MongoObjectId[]>
   countQuestions(filter: PracticeQuestionFilter): Promise<number>
+  countFlashcards(filter: PracticeQuestionFilter): Promise<number>
   selectQuestions(
     filter: PracticeQuestionFilter,
     requestedCount: number | null,
-  ): Promise<{ total: number; questions: PracticeSessionQuestion[] }>
+  ): Promise<PracticeSessionQuestion[]>
+  selectFlashcards(
+    filter: PracticeQuestionFilter,
+    requestedCount: number | null,
+  ): Promise<PracticeFlashcard[]>
   create(input: PracticeSessionCreateRecord): Promise<PracticeSession>
+  metricsData(): Promise<PracticeSessionMetricsRecord[]>
   listInProgress(): Promise<PracticeSessionListItem[]>
   findById(id: MongoObjectId): Promise<PracticeSession | null>
   getQuestion(
@@ -57,6 +67,15 @@ export interface PracticeSessionRepository {
   complete(id: MongoObjectId): Promise<PracticeSession | null>
 }
 
+export interface PracticeSessionMetricsRecord {
+  status: PracticeSessionStatus
+  createdAt: Date
+  questions: Array<{
+    status: PracticeSessionQuestion['status']
+    confidence?: PracticeConfidence
+  }>
+}
+
 type QuestionSelectionDocument = {
   _id: { toString(): string }
   title: string
@@ -67,14 +86,26 @@ type QuestionSelectionDocument = {
 }
 
 function buildQuestionFilter(filter: PracticeQuestionFilter) {
-  const questionFilter: Record<string, unknown> = { status: 'ACTIVE' }
+  const questionFilter: Record<string, unknown> = {
+    status: 'ACTIVE',
+    isPrivate: { $ne: true },
+  }
   if (filter.topicIds.length > 0) {
-    questionFilter.topicId = { $in: filter.topicIds }
+    questionFilter.topicId = {
+      $in: filter.topicIds.map((topicId) => new Types.ObjectId(topicId)),
+    }
   }
   if (filter.difficulty !== 'ALL') {
     questionFilter.difficulty = filter.difficulty
   }
   return questionFilter
+}
+
+function buildFlashcardFilter(filter: PracticeQuestionFilter) {
+  return {
+    ...buildQuestionFilter(filter),
+    'answer.shortAnswer': /\S/,
+  }
 }
 
 function toSession(
@@ -114,6 +145,11 @@ function toSession(
   })
 }
 
+type FlashcardSelectionDocument = {
+  _id: { toString(): string }
+  title: string
+}
+
 export const practiceSessionRepository: PracticeSessionRepository = {
   async existingTopicIds(ids) {
     if (ids.length === 0) return []
@@ -129,16 +165,22 @@ export const practiceSessionRepository: PracticeSessionRepository = {
     return QuestionModel.countDocuments(buildQuestionFilter(filter)).exec()
   },
 
+  async countFlashcards(filter) {
+    return QuestionModel.countDocuments(buildFlashcardFilter(filter)).exec()
+  },
+
   async selectQuestions(filter, requestedCount) {
     const questionFilter = buildQuestionFilter(filter)
-
-    const total = await QuestionModel.countDocuments(questionFilter).exec()
-    if (total === 0) return { total, questions: [] }
-
-    const sampleSize = Math.min(requestedCount ?? total, total)
+    const selectionStages =
+      requestedCount === null
+        ? [
+            { $set: { selectionOrder: { $rand: {} } } },
+            { $sort: { selectionOrder: 1 as const } },
+          ]
+        : [{ $sample: { size: requestedCount } }]
     const selected = await QuestionModel.aggregate<QuestionSelectionDocument>([
       { $match: questionFilter },
-      { $sample: { size: sampleSize } },
+      ...selectionStages,
       {
         $project: {
           title: 1,
@@ -150,22 +192,37 @@ export const practiceSessionRepository: PracticeSessionRepository = {
       },
     ]).exec()
 
-    return {
-      total,
-      questions: selected.map((question) => ({
-        questionId: MongoObjectIdSchema.parse(question._id.toString()),
-        title: question.title,
-        technologyId: MongoObjectIdSchema.parse(
-          question.technologyId.toString(),
-        ),
-        topicId: MongoObjectIdSchema.parse(question.topicId.toString()),
-        difficulty: question.difficulty,
-        tagIds: question.tagIds.map((id) =>
-          MongoObjectIdSchema.parse(id.toString()),
-        ),
-        status: 'PENDING',
-      })),
-    }
+    return selected.map((question) => ({
+      questionId: MongoObjectIdSchema.parse(question._id.toString()),
+      title: question.title,
+      technologyId: MongoObjectIdSchema.parse(question.technologyId.toString()),
+      topicId: MongoObjectIdSchema.parse(question.topicId.toString()),
+      difficulty: question.difficulty,
+      tagIds: question.tagIds.map((id) =>
+        MongoObjectIdSchema.parse(id.toString()),
+      ),
+      status: 'PENDING',
+    }))
+  },
+
+  async selectFlashcards(filter, requestedCount) {
+    const selectionStages =
+      requestedCount === null
+        ? [
+            { $set: { selectionOrder: { $rand: {} } } },
+            { $sort: { selectionOrder: 1 as const } },
+          ]
+        : [{ $sample: { size: requestedCount } }]
+    const selected = await QuestionModel.aggregate<FlashcardSelectionDocument>([
+      { $match: buildFlashcardFilter(filter) },
+      ...selectionStages,
+      { $project: { title: 1 } },
+    ]).exec()
+
+    return selected.map((question) => ({
+      questionId: MongoObjectIdSchema.parse(question._id.toString()),
+      title: question.title,
+    }))
   },
 
   async create(input) {
@@ -176,6 +233,23 @@ export const practiceSessionRepository: PracticeSessionRepository = {
         status: 'IN_PROGRESS',
       }),
     )
+  },
+
+  async metricsData() {
+    const sessions = await PracticeSessionModel.find({})
+      .select('status createdAt questions.status questions.confidence')
+      .lean()
+      .exec()
+    return sessions.map((session) => ({
+      status: session.status,
+      createdAt: session.createdAt,
+      questions: session.questions.map((question) => ({
+        status: question.status,
+        ...(question.confidence == null
+          ? {}
+          : { confidence: question.confidence }),
+      })),
+    }))
   },
 
   async listInProgress() {
@@ -211,13 +285,29 @@ export const practiceSessionRepository: PracticeSessionRepository = {
     )
     if (!stored) return null
 
+    const questionDocument = await QuestionModel.findOne({
+      _id: questionId,
+      status: 'ACTIVE',
+      isPrivate: { $ne: true },
+    })
+      .select(
+        stored.revealedAt == null
+          ? 'title technologyId topicId difficulty tagIds'
+          : 'title technologyId topicId difficulty tagIds answer',
+      )
+      .exec()
     const question: PracticeQuestion = {
       questionId: MongoObjectIdSchema.parse(stored.questionId.toString()),
-      title: stored.title,
-      technologyId: MongoObjectIdSchema.parse(stored.technologyId.toString()),
-      topicId: MongoObjectIdSchema.parse(stored.topicId.toString()),
-      difficulty: stored.difficulty,
-      tagIds: stored.tagIds.map((id) =>
+      title: questionDocument?.title ?? stored.title,
+      technologyId: MongoObjectIdSchema.parse(
+        questionDocument?.technologyId.toString() ??
+          stored.technologyId.toString(),
+      ),
+      topicId: MongoObjectIdSchema.parse(
+        questionDocument?.topicId.toString() ?? stored.topicId.toString(),
+      ),
+      difficulty: questionDocument?.difficulty ?? stored.difficulty,
+      tagIds: (questionDocument?.tagIds ?? stored.tagIds).map((id) =>
         MongoObjectIdSchema.parse(id.toString()),
       ),
       status: stored.status,
@@ -226,15 +316,23 @@ export const practiceSessionRepository: PracticeSessionRepository = {
         ? {}
         : { revealedAt: serializeDate(stored.revealedAt) }),
     }
-    if (stored.revealedAt == null) return PracticeQuestionSchema.parse(question)
-
-    const questionDocument = await QuestionModel.findById(questionId)
-      .select('answer')
-      .exec()
-    if (questionDocument?.answer && questionDocument.answer.content != null) {
+    if (
+      stored.revealedAt != null &&
+      questionDocument?.answer &&
+      questionDocument.answer.content != null
+    ) {
       question.answer = {
         content: questionDocument.answer.content,
         format: questionDocument.answer.format,
+        ...(typeof questionDocument.answer.shortAnswer === 'string'
+          ? { shortAnswer: questionDocument.answer.shortAnswer }
+          : {}),
+        ...(typeof questionDocument.answer.mainPoints === 'string'
+          ? { mainPoints: questionDocument.answer.mainPoints }
+          : {}),
+        ...(typeof questionDocument.answer.memoryMap === 'string'
+          ? { memoryMap: questionDocument.answer.memoryMap }
+          : {}),
       }
     }
     return PracticeQuestionSchema.parse(question)

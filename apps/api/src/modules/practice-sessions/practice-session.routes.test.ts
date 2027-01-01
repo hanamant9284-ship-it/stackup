@@ -39,13 +39,42 @@ const session = PracticeSessionSchema.parse({
 const hiddenPracticeQuestion: PracticeQuestion = questionSnapshot
 const practiceQuestion: PracticeQuestion = {
   ...hiddenPracticeQuestion,
-  answer: { content: 'A closure retains lexical scope.', format: 'MARKDOWN' },
+  answer: {
+    content: 'A closure retains lexical scope.',
+    format: 'MARKDOWN',
+    shortAnswer: 'A function with its captured scope.',
+    mainPoints: 'Function; captured variables',
+    memoryMap: 'Function -> scope -> captured bindings',
+  },
+}
+const flashcards = [{ questionId, title: 'Explain closures' }]
+const metrics = {
+  totalSessions: 1,
+  completedSessions: 1,
+  inProgressSessions: 0,
+  totalQuestions: 2,
+  answeredQuestions: 1,
+  skippedQuestions: 1,
+  pendingQuestions: 0,
+  confidenceDistribution: { L1: 1, L2: 0, L3: 0, L4: 0 },
+  recentActivity: [
+    { date: '2026-12-09', sessionsStarted: 0 },
+    { date: '2026-12-10', sessionsStarted: 0 },
+    { date: '2026-12-11', sessionsStarted: 0 },
+    { date: '2026-12-12', sessionsStarted: 0 },
+    { date: '2026-12-13', sessionsStarted: 0 },
+    { date: '2026-12-14', sessionsStarted: 0 },
+    { date: '2026-12-15', sessionsStarted: 1 },
+  ],
 }
 
 function createTestApp() {
   const service: PracticeSessionOperations = {
     listInProgress: vi.fn().mockResolvedValue([]),
+    metrics: vi.fn().mockResolvedValue(metrics),
     countEligibleQuestions: vi.fn().mockResolvedValue({ count: 8 }),
+    countEligibleFlashcards: vi.fn().mockResolvedValue({ count: 3 }),
+    selectFlashcards: vi.fn().mockResolvedValue(flashcards),
     create: vi.fn().mockResolvedValue(session),
     get: vi.fn().mockResolvedValue(session),
     getQuestion: vi.fn().mockResolvedValue(hiddenPracticeQuestion),
@@ -84,6 +113,15 @@ function createTestApp() {
 }
 
 describe('practice session routes', () => {
+  it('returns practice progress metrics', async () => {
+    const { app, service } = createTestApp()
+    const response = await request(app).get('/api/v1/practice-sessions/metrics')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ success: true, data: metrics })
+    expect(service.metrics).toHaveBeenCalledOnce()
+  })
+
   it('creates a session with validated defaults and lists resumable sessions', async () => {
     const { app, service } = createTestApp()
     const created = await request(app)
@@ -92,6 +130,12 @@ describe('practice session routes', () => {
     const listed = await request(app).get('/api/v1/practice-sessions')
     const count = await request(app).get(
       `/api/v1/practice-sessions/eligible-count?topicIds=${topicId}&difficulty=MEDIUM`,
+    )
+    const flashcardCount = await request(app).get(
+      `/api/v1/practice-sessions/flashcards/count?topicIds=${topicId}&difficulty=MEDIUM`,
+    )
+    const deck = await request(app).get(
+      `/api/v1/practice-sessions/flashcards?topicIds=${topicId}&difficulty=MEDIUM&questionCount=5`,
     )
 
     expect(created.status).toBe(201)
@@ -104,9 +148,22 @@ describe('practice session routes', () => {
     expect(listed.status).toBe(200)
     expect(count.status).toBe(200)
     expect(count.body.data.count).toBe(8)
+    expect(flashcardCount.status).toBe(200)
+    expect(flashcardCount.body.data.count).toBe(3)
+    expect(deck.status).toBe(200)
+    expect(deck.body.data).toEqual(flashcards)
     expect(service.countEligibleQuestions).toHaveBeenCalledWith({
       topicIds: [topicId],
       difficulty: 'MEDIUM',
+    })
+    expect(service.countEligibleFlashcards).toHaveBeenCalledWith({
+      topicIds: [topicId],
+      difficulty: 'MEDIUM',
+    })
+    expect(service.selectFlashcards).toHaveBeenCalledWith({
+      topicIds: [topicId],
+      difficulty: 'MEDIUM',
+      questionCount: '5',
     })
   })
 
@@ -132,6 +189,11 @@ describe('practice session routes', () => {
     expect(hidden.body.data).not.toHaveProperty('answer')
     expect(revealed.status).toBe(200)
     expect(revealed.body.data.answer.content).toContain('closure')
+    expect(revealed.body.data.answer).toMatchObject({
+      shortAnswer: 'A function with its captured scope.',
+      mainPoints: 'Function; captured variables',
+      memoryMap: 'Function -> scope -> captured bindings',
+    })
     expect(answered.status).toBe(200)
     expect(progress.status).toBe(200)
     expect(invalid.status).toBe(400)
@@ -151,11 +213,15 @@ describe('practice session routes', () => {
     const unexpectedField = await request(app)
       .post('/api/v1/practice-sessions')
       .send({ topicIds: [], unknown: true })
+    const invalidFlashcardFilter = await request(app).get(
+      '/api/v1/practice-sessions/flashcards?questionCount=unlimited',
+    )
 
     expect(completed.status).toBe(200)
     expect(completed.body.data.totalQuestions).toBe(1)
     expect(malformedId.status).toBe(400)
     expect(unexpectedField.status).toBe(400)
+    expect(invalidFlashcardFilter.status).toBe(400)
     expect(service.create).not.toHaveBeenCalled()
   })
 })

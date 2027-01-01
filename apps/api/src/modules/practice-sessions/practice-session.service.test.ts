@@ -1,5 +1,6 @@
 import { MongoObjectIdSchema } from '@developer-prep/shared'
 import type {
+  PracticeFlashcard,
   PracticeQuestion,
   PracticeSession,
   PracticeSessionListItem,
@@ -34,6 +35,12 @@ const sessionQuestions: PracticeSessionQuestion[] = questionIds.map(
     status: 'PENDING',
   }),
 )
+const flashcards: PracticeFlashcard[] = questionIds.map(
+  (questionId, index) => ({
+    questionId,
+    title: `Question ${index + 1}`,
+  }),
+)
 function questionIdAt(index: number) {
   const questionId = questionIds[index]
   if (!questionId) throw new Error(`Missing question ID at index ${index}.`)
@@ -64,11 +71,11 @@ function createRepository(
   return {
     existingTopicIds: vi.fn().mockImplementation((ids) => ids),
     countQuestions: vi.fn().mockResolvedValue(5),
-    selectQuestions: vi.fn().mockResolvedValue({
-      total: 5,
-      questions: sessionQuestions,
-    }),
+    countFlashcards: vi.fn().mockResolvedValue(5),
+    selectQuestions: vi.fn().mockResolvedValue(sessionQuestions),
+    selectFlashcards: vi.fn().mockResolvedValue(flashcards),
     create: vi.fn().mockResolvedValue(session),
+    metricsData: vi.fn().mockResolvedValue([]),
     listInProgress: vi
       .fn()
       .mockResolvedValue([] satisfies PracticeSessionListItem[]),
@@ -124,6 +131,138 @@ describe('PracticeSessionService', () => {
     })
   })
 
+  it('counts and selects flashcards with the active practice filters', async () => {
+    const repository = createRepository()
+    const service = new PracticeSessionService(repository)
+    const filters = { topicIds: [topicId], difficulty: 'HARD' as const }
+
+    await expect(service.countEligibleFlashcards(filters)).resolves.toEqual({
+      count: 5,
+    })
+    expect(repository.countFlashcards).toHaveBeenCalledWith(filters)
+
+    await expect(
+      service.selectFlashcards({ ...filters, questionCount: 'ALL' }),
+    ).resolves.toEqual(flashcards)
+    expect(repository.selectFlashcards).toHaveBeenCalledWith(filters, null)
+  })
+
+  it('rejects flashcard decks with too few eligible short answers', async () => {
+    const input = {
+      topicIds: [topicId],
+      difficulty: 'ALL' as const,
+      questionCount: '5' as const,
+    }
+    const insufficientRepository = createRepository({
+      selectFlashcards: vi.fn().mockResolvedValue(flashcards.slice(0, 4)),
+    })
+
+    await expect(
+      new PracticeSessionService(insufficientRepository).selectFlashcards(
+        input,
+      ),
+    ).rejects.toMatchObject({
+      details: [
+        {
+          path: 'questionCount',
+          message:
+            'Only 4 matching active questions with a saved short answer are available.',
+        },
+      ],
+    })
+
+    const emptyRepository = createRepository({
+      selectFlashcards: vi.fn().mockResolvedValue([]),
+    })
+    await expect(
+      new PracticeSessionService(emptyRepository).selectFlashcards(input),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message:
+        'No active questions with a saved short answer match these filters.',
+    })
+  })
+
+  it('aggregates practice progress and the last seven days of session activity', async () => {
+    const createdAt = new Date()
+    const repository = createRepository({
+      metricsData: vi.fn().mockResolvedValue([
+        {
+          status: 'COMPLETED',
+          createdAt,
+          questions: [
+            { status: 'ANSWERED', confidence: 'L1' },
+            { status: 'SKIPPED' },
+            { status: 'PENDING' },
+          ],
+        },
+        {
+          status: 'IN_PROGRESS',
+          createdAt,
+          questions: [{ status: 'ANSWERED', confidence: 'L4' }],
+        },
+      ]),
+    })
+    const service = new PracticeSessionService(repository)
+
+    const metrics = await service.metrics()
+    expect(metrics).toMatchObject({
+      totalSessions: 2,
+      completedSessions: 1,
+      inProgressSessions: 1,
+      totalQuestions: 4,
+      answeredQuestions: 2,
+      skippedQuestions: 1,
+      pendingQuestions: 1,
+      confidenceDistribution: { L1: 1, L2: 0, L3: 0, L4: 1 },
+    })
+    expect(metrics.recentActivity).toHaveLength(7)
+    expect(metrics.recentActivity.at(-1)).toEqual({
+      date: createdAt.toISOString().slice(0, 10),
+      sessionsStarted: 2,
+    })
+  })
+
+  it('returns zeroed metrics when there are no practice sessions', async () => {
+    const service = new PracticeSessionService(createRepository())
+
+    const metrics = await service.metrics()
+
+    expect(metrics).toMatchObject({
+      totalSessions: 0,
+      completedSessions: 0,
+      inProgressSessions: 0,
+      totalQuestions: 0,
+      answeredQuestions: 0,
+      skippedQuestions: 0,
+      pendingQuestions: 0,
+      confidenceDistribution: { L1: 0, L2: 0, L3: 0, L4: 0 },
+    })
+    expect(metrics.recentActivity).toHaveLength(7)
+    expect(
+      metrics.recentActivity.every((day) => day.sessionsStarted === 0),
+    ).toBe(true)
+  })
+
+  it('creates an all-questions session from the selected matching questions', async () => {
+    const repository = createRepository()
+    const service = new PracticeSessionService(repository)
+    const input = CreatePracticeSessionInputSchema.parse({
+      topicIds: [topicId],
+      questionCount: 'ALL',
+    })
+
+    await expect(service.create(input)).resolves.toEqual(session)
+    expect(repository.selectQuestions).toHaveBeenCalledWith(
+      { topicIds: [topicId], difficulty: 'ALL' },
+      null,
+    )
+    expect(repository.create).toHaveBeenCalledWith({
+      ...input,
+      questions: sessionQuestions,
+    })
+  })
+
   it('rejects invalid topics, insufficient matches, and empty matches', async () => {
     const input = CreatePracticeSessionInputSchema.parse({
       topicIds: [topicId],
@@ -138,10 +277,7 @@ describe('PracticeSessionService', () => {
     expect(unknownTopicRepository.selectQuestions).not.toHaveBeenCalled()
 
     const insufficientRepository = createRepository({
-      selectQuestions: vi.fn().mockResolvedValue({
-        total: 4,
-        questions: sessionQuestions.slice(0, 4),
-      }),
+      selectQuestions: vi.fn().mockResolvedValue(sessionQuestions.slice(0, 4)),
     })
     await expect(
       new PracticeSessionService(insufficientRepository).create(input),
@@ -156,7 +292,7 @@ describe('PracticeSessionService', () => {
     expect(insufficientRepository.create).not.toHaveBeenCalled()
 
     const emptyRepository = createRepository({
-      selectQuestions: vi.fn().mockResolvedValue({ total: 0, questions: [] }),
+      selectQuestions: vi.fn().mockResolvedValue([]),
     })
     await expect(
       new PracticeSessionService(emptyRepository).create(input),

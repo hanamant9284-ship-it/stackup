@@ -7,6 +7,8 @@ import {
   completePracticeSessionRequestSchemas,
   countEligiblePracticeQuestionsRequestSchemas,
   createPracticeSessionRequestSchemas,
+  flashcardCountRequestSchemas,
+  flashcardDeckRequestSchemas,
   listPracticeSessionsRequestSchemas,
   practiceSessionIdRequestSchemas,
   practiceSessionQuestionRequestSchemas,
@@ -25,6 +27,17 @@ export function createPracticeSessionRouter(
     '/',
     validateRequest(listPracticeSessionsRequestSchemas),
     controller.list,
+  )
+  router.get('/metrics', controller.metrics)
+  router.get(
+    '/flashcards/count',
+    validateRequest(flashcardCountRequestSchemas),
+    controller.countEligibleFlashcards,
+  )
+  router.get(
+    '/flashcards',
+    validateRequest(flashcardDeckRequestSchemas),
+    controller.flashcards,
   )
   router.get(
     '/eligible-count',

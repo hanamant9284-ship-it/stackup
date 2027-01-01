@@ -3,6 +3,7 @@ import {
   CreatePracticeSessionInputSchema,
   EmptyPracticeSessionInputSchema,
   PracticeEligibleQuestionCountQuerySchema,
+  PracticeFlashcardDeckQuerySchema,
   PracticeSessionIdParamsSchema,
   PracticeSessionQuestionParamsSchema,
   UpdatePracticeAttemptInputSchema,
@@ -19,6 +20,14 @@ export const createPracticeSessionRequestSchemas = {
 
 export const countEligiblePracticeQuestionsRequestSchemas = {
   query: PracticeEligibleQuestionCountQuerySchema,
+}
+
+export const flashcardCountRequestSchemas = {
+  query: PracticeEligibleQuestionCountQuerySchema,
+}
+
+export const flashcardDeckRequestSchemas = {
+  query: PracticeFlashcardDeckQuerySchema,
 }
 
 export const practiceSessionIdRequestSchemas = {

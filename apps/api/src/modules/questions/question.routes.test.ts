@@ -27,6 +27,7 @@ const question: Question = {
     format: 'MARKDOWN',
   },
   status: 'ACTIVE',
+  isCompleted: false,
   createdAt: now,
   updatedAt: now,
 }
@@ -40,6 +41,7 @@ const questionListItem: QuestionListItem = {
   tagIds: question.tagIds,
   hasAnswer: true,
   status: question.status,
+  isCompleted: false,
   createdAt: question.createdAt,
   updatedAt: question.updatedAt,
 }
@@ -55,11 +57,32 @@ function createTestApp() {
         totalPages: 1,
       },
     }),
+    listPrivate: vi.fn().mockResolvedValue({
+      items: [questionListItem],
+      pagination: {
+        page: 1,
+        limit: 20,
+        totalItems: 1,
+        totalPages: 1,
+      },
+    }),
     get: vi.fn().mockResolvedValue(question),
+    getPrivate: vi.fn().mockResolvedValue(question),
     create: vi.fn().mockResolvedValue(question),
     update: vi.fn().mockResolvedValue(question),
     updateAnswer: vi.fn().mockResolvedValue(question),
+    updateCompletion: vi.fn().mockResolvedValue(question),
+    updatePrivateCompletion: vi.fn().mockResolvedValue(question),
     archive: vi.fn().mockResolvedValue({ ...question, status: 'ARCHIVED' }),
+    markPrivate: vi.fn().mockResolvedValue({ ...question, isPrivate: true }),
+    updatePrivate: vi.fn().mockResolvedValue({ ...question, isPrivate: true }),
+    updatePrivateAnswer: vi
+      .fn()
+      .mockResolvedValue({ ...question, isPrivate: true }),
+    archivePrivate: vi
+      .fn()
+      .mockResolvedValue({ ...question, isPrivate: true, status: 'ARCHIVED' }),
+    deletePrivate: vi.fn().mockResolvedValue(undefined),
     delete: vi.fn().mockResolvedValue(undefined),
   }
   const app = express()
@@ -144,6 +167,22 @@ describe('question routes', () => {
     )
   })
 
+  it('requires the private password for private list and marking', async () => {
+    const { app, service } = createTestApp()
+
+    const privateList = await request(app).get('/api/v1/questions/private')
+    const markPrivate = await request(app).patch(
+      `/api/v1/questions/${questionId}/private`,
+    )
+
+    expect(privateList.status).toBe(401)
+    expect(privateList.body.error.code).toBe('UNAUTHORIZED')
+    expect(markPrivate.status).toBe(401)
+    expect(markPrivate.body.error.code).toBe('UNAUTHORIZED')
+    expect(service.listPrivate).not.toHaveBeenCalled()
+    expect(service.markPrivate).not.toHaveBeenCalled()
+  })
+
   it('rejects invalid filters, parameters, and bodies before service calls', async () => {
     const { app, service } = createTestApp()
     const invalidFilter = await request(app).get(
@@ -184,6 +223,9 @@ describe('question routes', () => {
     const answer = await request(app)
       .patch(`/api/v1/questions/${questionId}/answer`)
       .send({ content: '', format: 'PLAIN_TEXT' })
+    const completed = await request(app)
+      .patch(`/api/v1/questions/${questionId}/completion`)
+      .send({ isCompleted: true })
     const archived = await request(app).patch(
       `/api/v1/questions/${questionId}/archive`,
     )
@@ -191,6 +233,11 @@ describe('question routes', () => {
 
     expect(updated.status).toBe(200)
     expect(answer.status).toBe(200)
+    expect(completed.status).toBe(200)
+    expect(service.updateCompletion).toHaveBeenCalledWith(
+      MongoObjectIdSchema.parse(questionId),
+      { isCompleted: true },
+    )
     expect(archived.status).toBe(200)
     expect(service.archive).toHaveBeenCalledWith(
       MongoObjectIdSchema.parse(questionId),

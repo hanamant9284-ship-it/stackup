@@ -29,7 +29,26 @@ export function createApp(options: AppOptions): Express {
     }),
   )
   app.use(helmet())
-  app.use(cors({ origin: options.corsOrigin }))
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true)
+          return
+        }
+
+        const allowedOrigins = options.corsOrigin
+          .split(',')
+          .map((value) => value.trim())
+          .filter(Boolean)
+
+        callback(
+          null,
+          allowedOrigins.includes(origin) || allowedOrigins.includes('*'),
+        )
+      },
+    }),
+  )
   app.use(express.json({ limit: '1mb' }))
   app.use('/api/v1', healthRouter)
   app.use('/api/v1/technologies', technologyRouter)

@@ -1,7 +1,11 @@
+import { PracticeMetricsSchema } from '@developer-prep/shared'
 import type {
   CreatePracticeSessionInput,
   PracticeEligibleQuestionCountQuery,
+  PracticeFlashcard,
+  PracticeFlashcardDeckQuery,
   MongoObjectId,
+  PracticeMetrics,
   PracticeQuestion,
   PracticeSession,
   PracticeSessionListItem,
@@ -16,15 +20,23 @@ import {
 } from '../../common/app-error.ts'
 import type {
   PracticeSessionCreateRecord,
+  PracticeSessionMetricsRecord,
   PracticeSessionRepository,
 } from './practice-session.repository.ts'
 import { practiceSessionRepository } from './practice-session.repository.ts'
 
 export interface PracticeSessionOperations {
   listInProgress(): Promise<PracticeSessionListItem[]>
+  metrics(): Promise<PracticeMetrics>
   countEligibleQuestions(
     input: PracticeEligibleQuestionCountQuery,
   ): Promise<{ count: number }>
+  countEligibleFlashcards(
+    input: PracticeEligibleQuestionCountQuery,
+  ): Promise<{ count: number }>
+  selectFlashcards(
+    input: PracticeFlashcardDeckQuery,
+  ): Promise<PracticeFlashcard[]>
   create(input: CreatePracticeSessionInput): Promise<PracticeSession>
   get(id: MongoObjectId): Promise<PracticeSession>
   getQuestion(
@@ -46,6 +58,62 @@ export interface PracticeSessionOperations {
   ): Promise<PracticeSession>
   complete(id: MongoObjectId): Promise<PracticeSessionSummary>
   summary(id: MongoObjectId): Promise<PracticeSessionSummary>
+}
+
+function buildMetrics(
+  records: PracticeSessionMetricsRecord[],
+  now: Date,
+): PracticeMetrics {
+  const firstDay = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6),
+  )
+  const recentActivity = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(firstDay)
+    date.setUTCDate(firstDay.getUTCDate() + index)
+    return {
+      date: date.toISOString().slice(0, 10),
+      sessionsStarted: 0,
+    }
+  })
+  const activityByDate = new Map(recentActivity.map((day) => [day.date, day]))
+  const metrics: PracticeMetrics = {
+    totalSessions: records.length,
+    completedSessions: 0,
+    inProgressSessions: 0,
+    totalQuestions: 0,
+    answeredQuestions: 0,
+    skippedQuestions: 0,
+    pendingQuestions: 0,
+    confidenceDistribution: { L1: 0, L2: 0, L3: 0, L4: 0 },
+    recentActivity,
+  }
+
+  for (const record of records) {
+    if (record.status === 'COMPLETED') {
+      metrics.completedSessions += 1
+    } else {
+      metrics.inProgressSessions += 1
+    }
+
+    const day = activityByDate.get(record.createdAt.toISOString().slice(0, 10))
+    if (day) day.sessionsStarted += 1
+
+    for (const question of record.questions) {
+      metrics.totalQuestions += 1
+      if (question.status === 'ANSWERED') {
+        metrics.answeredQuestions += 1
+      } else if (question.status === 'SKIPPED') {
+        metrics.skippedQuestions += 1
+      } else {
+        metrics.pendingQuestions += 1
+      }
+      if (question.confidence) {
+        metrics.confidenceDistribution[question.confidence] += 1
+      }
+    }
+  }
+
+  return PracticeMetricsSchema.parse(metrics)
 }
 
 function requestedCount(count: CreatePracticeSessionInput['questionCount']) {
@@ -99,6 +167,12 @@ export class PracticeSessionService implements PracticeSessionOperations {
     return this.repository.listInProgress()
   }
 
+  metrics(): Promise<PracticeMetrics> {
+    return this.repository
+      .metricsData()
+      .then((records) => buildMetrics(records, new Date()))
+  }
+
   async countEligibleQuestions(
     input: PracticeEligibleQuestionCountQuery,
   ): Promise<{ count: number }> {
@@ -110,34 +184,69 @@ export class PracticeSessionService implements PracticeSessionOperations {
     return { count }
   }
 
+  async countEligibleFlashcards(
+    input: PracticeEligibleQuestionCountQuery,
+  ): Promise<{ count: number }> {
+    await this.validateTopics(input.topicIds)
+    const count = await this.repository.countFlashcards({
+      topicIds: input.topicIds,
+      difficulty: input.difficulty,
+    })
+    return { count }
+  }
+
+  async selectFlashcards(
+    input: PracticeFlashcardDeckQuery,
+  ): Promise<PracticeFlashcard[]> {
+    await this.validateTopics(input.topicIds)
+
+    const count = requestedCount(input.questionCount)
+    const flashcards = await this.repository.selectFlashcards(
+      { topicIds: input.topicIds, difficulty: input.difficulty },
+      count,
+    )
+    if (flashcards.length === 0) {
+      throw new BadRequestError(
+        'No active questions with a saved short answer match these filters.',
+      )
+    }
+    if (count !== null && flashcards.length < count) {
+      throw new ValidationError([
+        {
+          path: 'questionCount',
+          message: `Only ${flashcards.length} matching active questions with a saved short answer are available.`,
+        },
+      ])
+    }
+    const questionIds = flashcards.map((flashcard) => flashcard.questionId)
+    if (new Set(questionIds).size !== questionIds.length) {
+      throw new ConflictError(
+        'Flashcard selection returned duplicates. Please try again.',
+      )
+    }
+    return flashcards
+  }
+
   async create(input: CreatePracticeSessionInput): Promise<PracticeSession> {
     await this.validateTopics(input.topicIds)
 
     const count = requestedCount(input.questionCount)
-    const selection = await this.repository.selectQuestions(
+    const questions = await this.repository.selectQuestions(
       { topicIds: input.topicIds, difficulty: input.difficulty },
       count,
     )
-    if (selection.total === 0) {
+    if (questions.length === 0) {
       throw new BadRequestError('No active questions match these filters.')
     }
-    if (count !== null && selection.total < count) {
+    if (count !== null && questions.length < count) {
       throw new ValidationError([
         {
           path: 'questionCount',
-          message: `Only ${selection.total} matching active questions are available.`,
+          message: `Only ${questions.length} matching active questions are available.`,
         },
       ])
     }
-    const expectedCount = count ?? selection.total
-    if (selection.questions.length !== expectedCount) {
-      throw new ConflictError(
-        'The matching question set changed while creating the session. Please try again.',
-      )
-    }
-    const questionIds = selection.questions.map(
-      (question) => question.questionId,
-    )
+    const questionIds = questions.map((question) => question.questionId)
     if (new Set(questionIds).size !== questionIds.length) {
       throw new ConflictError(
         'Question selection returned duplicates. Please try again.',
@@ -146,7 +255,7 @@ export class PracticeSessionService implements PracticeSessionOperations {
 
     const record: PracticeSessionCreateRecord = {
       ...input,
-      questions: selection.questions,
+      questions,
     }
     return this.repository.create(record)
   }

@@ -29,6 +29,7 @@ const question: Question = {
   tagIds: [tagId],
   answer: { content: 'A closure retains lexical scope.', format: 'MARKDOWN' },
   status: 'ACTIVE',
+  isCompleted: false,
   createdAt: now,
   updatedAt: now,
 }
@@ -42,6 +43,7 @@ const questionListItem: QuestionListItem = {
   tagIds: question.tagIds,
   hasAnswer: true,
   status: question.status,
+  isCompleted: false,
   createdAt: now,
   updatedAt: now,
 }
@@ -54,13 +56,29 @@ function createRepository(
       items: [questionListItem],
       totalItems: 21,
     }),
+    listPrivate: vi.fn().mockResolvedValue({
+      items: [questionListItem],
+      totalItems: 21,
+    }),
     findById: vi.fn().mockResolvedValue(question),
+    findPrivateById: vi.fn().mockResolvedValue(question),
     technologyExists: vi.fn().mockResolvedValue(true),
     topicTechnologyId: vi.fn().mockResolvedValue(technologyId),
     create: vi.fn().mockResolvedValue(question),
     update: vi.fn().mockResolvedValue(question),
     updateAnswer: vi.fn().mockResolvedValue(question),
+    updateCompletion: vi.fn().mockResolvedValue(question),
+    updatePrivateCompletion: vi.fn().mockResolvedValue(question),
     archive: vi.fn().mockResolvedValue({ ...question, status: 'ARCHIVED' }),
+    markPrivate: vi.fn().mockResolvedValue({ ...question, isPrivate: true }),
+    updatePrivate: vi.fn().mockResolvedValue({ ...question, isPrivate: true }),
+    updatePrivateAnswer: vi
+      .fn()
+      .mockResolvedValue({ ...question, isPrivate: true }),
+    archivePrivate: vi
+      .fn()
+      .mockResolvedValue({ ...question, isPrivate: true, status: 'ARCHIVED' }),
+    deletePrivate: vi.fn().mockResolvedValue(true),
     delete: vi.fn().mockResolvedValue(true),
     ...overrides,
   }
@@ -206,11 +224,19 @@ describe('QuestionService', () => {
 
     await service.updateAnswer(
       questionId,
-      QuestionAnswerInputSchema.parse({ content: '' }),
+      QuestionAnswerInputSchema.parse({
+        content: '',
+        shortAnswer: 'A function with its lexical environment.',
+        mainPoints: 'Function; captured variables',
+        memoryMap: 'Function -> scope -> captured bindings',
+      }),
     )
     expect(repository.updateAnswer).toHaveBeenCalledWith(questionId, {
       content: '',
       format: 'MARKDOWN',
+      shortAnswer: 'A function with its lexical environment.',
+      mainPoints: 'Function; captured variables',
+      memoryMap: 'Function -> scope -> captured bindings',
     })
   })
 

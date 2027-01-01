@@ -26,6 +26,44 @@ describe('GET /api/v1/health', () => {
   })
 })
 
+describe('CORS', () => {
+  it('allows configured browser origins', async () => {
+    const app = createApp({
+      corsOrigin:
+        'http://localhost:8081,http://localhost:5173',
+      nodeEnvironment: 'test',
+    })
+
+    const mobileWebResponse = await request(app)
+      .get('/api/v1/health')
+      .set('Origin', 'http://localhost:8081')
+    expect(mobileWebResponse.headers['access-control-allow-origin']).toBe(
+      'http://localhost:8081',
+    )
+
+    const webResponse = await request(app)
+      .get('/api/v1/health')
+      .set('Origin', 'http://localhost:5173')
+    expect(webResponse.headers['access-control-allow-origin']).toBe(
+      'http://localhost:5173',
+    )
+  })
+
+  it('does not allow an origin outside the configured list', async () => {
+    const response = await request(
+      createApp({
+        corsOrigin:
+          'http://localhost:8081,http://localhost:5173',
+        nodeEnvironment: 'test',
+      }),
+    )
+      .get('/api/v1/health')
+      .set('Origin', 'https://example.com')
+
+    expect(response.headers['access-control-allow-origin']).toBeUndefined()
+  })
+})
+
 describe('error handling', () => {
   afterEach(() => {
     vi.restoreAllMocks()

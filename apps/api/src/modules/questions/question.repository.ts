@@ -39,7 +39,12 @@ export interface QuestionRepository {
     query: QuestionListQuery,
     skip: number,
   ): Promise<{ items: QuestionListItem[]; totalItems: number }>
+  listPrivate(
+    query: QuestionListQuery,
+    skip: number,
+  ): Promise<{ items: QuestionListItem[]; totalItems: number }>
   findById(id: MongoObjectId): Promise<Question | null>
+  findPrivateById(id: MongoObjectId): Promise<Question | null>
   technologyExists(id: MongoObjectId): Promise<boolean>
   topicTechnologyId(id: MongoObjectId): Promise<MongoObjectId | null>
   create(record: QuestionCreateRecord): Promise<Question>
@@ -51,7 +56,26 @@ export interface QuestionRepository {
     id: MongoObjectId,
     answer: QuestionAnswer,
   ): Promise<Question | null>
+  updateCompletion(
+    id: MongoObjectId,
+    isCompleted: boolean,
+  ): Promise<Question | null>
+  updatePrivateCompletion(
+    id: MongoObjectId,
+    isCompleted: boolean,
+  ): Promise<Question | null>
   archive(id: MongoObjectId): Promise<Question | null>
+  markPrivate(id: MongoObjectId): Promise<Question | null>
+  updatePrivate(
+    id: MongoObjectId,
+    record: QuestionUpdateRecord,
+  ): Promise<Question | null>
+  updatePrivateAnswer(
+    id: MongoObjectId,
+    answer: QuestionAnswer,
+  ): Promise<Question | null>
+  archivePrivate(id: MongoObjectId): Promise<Question | null>
+  deletePrivate(id: MongoObjectId): Promise<boolean>
   delete(id: MongoObjectId): Promise<boolean>
 }
 
@@ -70,10 +94,21 @@ function toQuestion(document: InstanceType<typeof QuestionModel>): Question {
           answer: {
             content: document.answer.content,
             format: document.answer.format,
+            ...(typeof document.answer.shortAnswer === 'string'
+              ? { shortAnswer: document.answer.shortAnswer }
+              : {}),
+            ...(typeof document.answer.mainPoints === 'string'
+              ? { mainPoints: document.answer.mainPoints }
+              : {}),
+            ...(typeof document.answer.memoryMap === 'string'
+              ? { memoryMap: document.answer.memoryMap }
+              : {}),
           },
         }
       : {}),
     status: document.status,
+    isCompleted: document.isCompleted,
+    isPrivate: document.isPrivate,
     createdAt: serializeDate(document.createdAt),
     updatedAt: serializeDate(document.updatedAt),
   })
@@ -93,6 +128,8 @@ function toQuestionListItem(
     ),
     hasAnswer: document.answer !== undefined,
     status: document.status,
+    isCompleted: document.isCompleted,
+    isPrivate: document.isPrivate,
     createdAt: serializeDate(document.createdAt),
     updatedAt: serializeDate(document.updatedAt),
   })
@@ -104,16 +141,19 @@ function escapeRegex(value: string): string {
 
 interface QuestionFilter {
   status?: 'ACTIVE'
+  isPrivate?: boolean | { $ne: true }
   technologyId?: MongoObjectId
   topicId?: MongoObjectId
   difficulty?: QuestionDifficulty
   tagIds?: { $in: MongoObjectId[] }
   answer?: { $exists: boolean }
+  isCompleted?: boolean | { $ne: boolean }
   title?: { $regex: string; $options: 'i' }
 }
 
 function buildFilter(query: QuestionListQuery): QuestionFilter {
   const filter: QuestionFilter = {}
+  filter.isPrivate = { $ne: true }
   if (!query.includeArchived) {
     filter.status = 'ACTIVE'
   }
@@ -131,6 +171,12 @@ function buildFilter(query: QuestionListQuery): QuestionFilter {
   }
   if (query.answerStatus) {
     filter.answer = { $exists: query.answerStatus === 'ANSWERED' }
+  }
+  if (query.completionStatus) {
+    filter.isCompleted =
+      query.completionStatus === 'COMPLETED'
+        ? true
+        : { $ne: true }
   }
   if (query.search) {
     filter.title = { $regex: escapeRegex(query.search), $options: 'i' }
@@ -155,9 +201,31 @@ export const questionRepository: QuestionRepository = {
     return { items: documents.map(toQuestionListItem), totalItems }
   },
 
+  async listPrivate(query, skip) {
+    const filter = buildFilter(query)
+    filter.isPrivate = true
+    const sortOrder = query.sortOrder === 'asc' ? (1 as const) : (-1 as const)
+    const sort = { [query.sortBy]: sortOrder, _id: 1 as const }
+    const [documents, totalItems] = await Promise.all([
+      QuestionModel.find(filter)
+        .select('-answer.content')
+        .sort(sort)
+        .skip(skip)
+        .limit(query.limit)
+        .exec(),
+      QuestionModel.countDocuments(filter).exec(),
+    ])
+    return { items: documents.map(toQuestionListItem), totalItems }
+  },
+
   async findById(id) {
     const document = await QuestionModel.findById(id).exec()
-    return document ? toQuestion(document) : null
+    return document && !document.isPrivate ? toQuestion(document) : null
+  },
+
+  async findPrivateById(id) {
+    const document = await QuestionModel.findById(id).exec()
+    return document?.isPrivate ? toQuestion(document) : null
   },
 
   async technologyExists(id) {
@@ -172,7 +240,27 @@ export const questionRepository: QuestionRepository = {
   },
 
   async create(record) {
-    const document = await QuestionModel.create(record)
+    const { answer, ...question } = record
+    const document = await QuestionModel.create({
+      ...question,
+      ...(answer
+        ? {
+            answer: {
+              content: answer.content,
+              format: answer.format,
+              ...(answer.shortAnswer === undefined
+                ? {}
+                : { shortAnswer: answer.shortAnswer }),
+              ...(answer.mainPoints === undefined
+                ? {}
+                : { mainPoints: answer.mainPoints }),
+              ...(answer.memoryMap === undefined
+                ? {}
+                : { memoryMap: answer.memoryMap }),
+            },
+          }
+        : {}),
+    })
     return toQuestion(document)
   },
 
@@ -192,6 +280,22 @@ export const questionRepository: QuestionRepository = {
     ).exec()
     return document ? toQuestion(document) : null
   },
+  async updateCompletion(id, isCompleted) {
+    const document = await QuestionModel.findByIdAndUpdate(
+      id,
+      { isCompleted },
+      { new: true, runValidators: true },
+    ).exec()
+    return document ? toQuestion(document) : null
+  },
+  async updatePrivateCompletion(id, isCompleted) {
+    const document = await QuestionModel.findOneAndUpdate(
+      { _id: id, isPrivate: true },
+      { isCompleted },
+      { new: true, runValidators: true },
+    ).exec()
+    return document ? toQuestion(document) : null
+  },
 
   async archive(id) {
     const document = await QuestionModel.findByIdAndUpdate(
@@ -200,6 +304,51 @@ export const questionRepository: QuestionRepository = {
       { new: true, runValidators: true },
     ).exec()
     return document ? toQuestion(document) : null
+  },
+
+  async markPrivate(id) {
+    const document = await QuestionModel.findByIdAndUpdate(
+      id,
+      { isPrivate: true },
+      { new: true, runValidators: true },
+    ).exec()
+    return document ? toQuestion(document) : null
+  },
+
+  async updatePrivate(id, record) {
+    const document = await QuestionModel.findOneAndUpdate(
+      { _id: id, isPrivate: true },
+      record,
+      { new: true, runValidators: true },
+    ).exec()
+    return document ? toQuestion(document) : null
+  },
+
+  async updatePrivateAnswer(id, answer) {
+    const document = await QuestionModel.findOneAndUpdate(
+      { _id: id, isPrivate: true },
+      { answer },
+      { new: true, runValidators: true },
+    ).exec()
+    return document ? toQuestion(document) : null
+  },
+
+  async archivePrivate(id) {
+    const document = await QuestionModel.findOneAndUpdate(
+      { _id: id, isPrivate: true },
+      { status: 'ARCHIVED' },
+      { new: true, runValidators: true },
+    ).exec()
+    return document ? toQuestion(document) : null
+  },
+
+  async deletePrivate(id) {
+    return (
+      (await QuestionModel.findOneAndDelete({
+        _id: id,
+        isPrivate: true,
+      }).exec()) !== null
+    )
   },
 
   async delete(id) {
