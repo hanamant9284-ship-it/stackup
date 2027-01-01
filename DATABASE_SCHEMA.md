@@ -61,22 +61,26 @@ Tag deletion is a hard delete only when no question uses the tag's ID in `questi
 
 **Implemented, including model, validation, CRUD, and query handlers.**
 
-| Field            | Type                                  | Rules                                                                          |
-| ---------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
-| `_id`            | ObjectId                              | MongoDB primary key                                                            |
-| `title`          | string                                | Required, trimmed, non-empty                                                   |
-| `technologyId`   | ObjectId reference to `technologies`  | Required                                                                       |
-| `topicId`        | ObjectId reference to `topics`        | Required; must belong to `technologyId`                                        |
-| `difficulty`     | string enum: `EASY`, `MEDIUM`, `HARD` | Required                                                                       |
-| `tagIds`         | ObjectId[] references to `tags`       | Optional on create; defaults to an empty array; supports multiple tags         |
-| `answer`         | subdocument                           | Optional                                                                       |
-| `answer.content` | string                                | Required when `answer` exists; empty string is valid                           |
-| `answer.format`  | string enum: `MARKDOWN`, `PLAIN_TEXT` | Defaults to `MARKDOWN` when `answer` exists                                    |
-| `status`         | string enum: `ACTIVE`, `ARCHIVED`     | Defaults to `ACTIVE`; normal dashboard queries must exclude archived questions |
-| `createdAt`      | Date                                  | Timestamp                                                                      |
-| `updatedAt`      | Date                                  | Timestamp                                                                      |
+| Field                | Type                                  | Rules                                                                          |
+| -------------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| `_id`                | ObjectId                              | MongoDB primary key                                                            |
+| `title`              | string                                | Required, trimmed, non-empty                                                   |
+| `technologyId`       | ObjectId reference to `technologies`  | Required                                                                       |
+| `topicId`            | ObjectId reference to `topics`        | Required; must belong to `technologyId`                                        |
+| `difficulty`         | string enum: `EASY`, `MEDIUM`, `HARD` | Required                                                                       |
+| `tagIds`             | ObjectId[] references to `tags`       | Optional on create; defaults to an empty array; supports multiple tags         |
+| `answer`             | subdocument                           | Optional                                                                       |
+| `answer.content`     | string                                | Required when `answer` exists; empty string is valid                           |
+| `answer.format`      | string enum: `MARKDOWN`, `PLAIN_TEXT` | Defaults to `MARKDOWN` when `answer` exists                                    |
+| `answer.shortAnswer` | string                                | Optional Markdown source for a concise answer                                  |
+| `answer.mainPoints`  | string                                | Optional Markdown source for key points                                        |
+| `answer.memoryMap`   | string                                | Optional Markdown source for a text-based memory map                           |
+| `status`             | string enum: `ACTIVE`, `ARCHIVED`     | Defaults to `ACTIVE`; normal dashboard queries must exclude archived questions |
+| `isPrivate`          | boolean                               | Defaults to `false`; private questions are excluded from normal list/detail/practice queries |
+| `createdAt`          | Date                                  | Timestamp                                                                      |
+| `updatedAt`          | Date                                  | Timestamp                                                                      |
 
-An answer is stored as source text, not rendered HTML. A question belongs to exactly one topic, and the Question service verifies that topic belongs to the selected technology. Question writes accept `tagNames`; names are normalized and resolved to existing or newly created tag documents, with resulting IDs persisted in `tagIds`. Question list queries include only `ACTIVE` records, match any selected `tagIds`, search title case-insensitively, and filter `answerStatus` by answer-object presence. List DTOs contain `hasAnswer` without answer content; detail and write DTOs include the answer.
+Answers and their optional aids are stored as source text, not rendered HTML. A question belongs to exactly one topic, and the Question service verifies that topic belongs to the selected technology. Question writes accept `tagNames`; names are normalized and resolved to existing or newly created tag documents, with resulting IDs persisted in `tagIds`. Question list queries include only `ACTIVE` records, match any selected `tagIds`, search title case-insensitively, and filter `answerStatus` by answer-object presence. List DTOs contain `hasAnswer` without answer content; detail and write DTOs include the answer.
 
 ### `practiceSessions` (implemented)
 

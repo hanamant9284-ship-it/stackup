@@ -155,6 +155,24 @@ This file is the append-only history of material architecture decisions. Add a n
 - **Alternatives:** Add a dedicated server-side bulk import endpoint; automatically save after parsing; discard malformed records; reject all imports containing any possible duplicate; support CSV/XLSX in the initial release.
 - **Consequences:** Validation and preview are modular client features and reuse normal Question business rules/tag creation. The Question list API adds optional `includeArchived=true` for duplicate lookup while preserving active-only defaults. Sequential requests can partially succeed; the UI reports per-record failures, and completed writes are not rolled back. CSV/XLSX and transactional bulk writes remain deferred.
 
+## ADR-017: Edit saved question answers from practice mode
+
+- **Date:** 2026-12-15
+- **Status:** Accepted and implemented
+- **Context:** Practice mode should support maintaining the question and its answer without switching to the question bank. Short recall aids should be reusable anywhere that question answers are displayed.
+- **Decision:** Edits in practice mode update the saved question globally. An answer may include optional Markdown-source `shortAnswer`, `mainPoints`, and `memoryMap` fields alongside its existing content and format. The active practice-question endpoint reads current question metadata, falls back to the session snapshot if the source question no longer exists, and returns answer content and aids only after reveal. Session order, progress, and summary snapshots remain persisted as before.
+- **Alternatives:** Keep practice edits session-only; combine all notes into the main answer body; build a graphical node-and-edge memory-map editor.
+- **Consequences:** Existing answers remain valid because the new fields are optional. Question detail and practice views render the additional Markdown safely. Editing a question during practice is visible in the question bank and active question view, while existing session summaries retain their original snapshots.
+
+## ADR-018: Protect private questions with a static environment password
+
+- **Date:** 2026-12-29
+- **Status:** Accepted and implemented
+- **Context:** A personal Question bank needs a private section that is hidden from normal views, but the application does not implement user authentication or multi-user ownership.
+- **Decision:** Add `isPrivate` to each Question, defaulting to `false`. Normal list/detail and practice selection exclude private questions. Private list/detail endpoints require `X-Private-Password`; the password is verified against a salted scrypt hash from `PRIVATE_PASSWORD_HASH`. `PATCH /api/v1/questions/:id/private` is the only API mutation that marks a question private. The web UI provides no control to mark or unmark questions private and prompts for the password when `/private` is opened.
+- **Alternatives:** Hide private questions only in the frontend; store private questions in a separate collection; implement user accounts and authorization; accept an unhashed password.
+- **Consequences:** Private questions remain in the normal MongoDB collection and are excluded through repository filters. Password transport is a static local application secret, not a complete authentication system. The hash is stored in environment configuration rather than plaintext, and private endpoints should use HTTPS outside local development.
+
 ## Future decisions to record
 
 Create new ADRs before implementing material choices that are currently unresolved, including authentication and user ownership, multi-user tag ownership, retention of completed practice history, verbal-practice capabilities, and deployment. Do not treat this list as approval for a particular choice.

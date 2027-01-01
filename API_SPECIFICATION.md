@@ -2,7 +2,7 @@
 
 ## Status
 
-The Express infrastructure, health endpoint, shared Zod contracts, and Technology, Topic, Tag, Question, and practice-session endpoints are implemented. Practice setup/session/summary UI and the browser-side Markdown/JSON import workflow are also implemented. Import persists through the existing Question endpoint; it does not add a bulk API endpoint.
+The Express infrastructure, health endpoint, shared Zod contracts, and Technology, Topic, Tag, Question, and practice-session endpoints are implemented. Practice setup/session/summary and metrics UI and the browser-side Markdown/JSON import workflow are also implemented. Import persists through the existing Question endpoint; it does not add a bulk API endpoint.
 
 ## Conventions
 
@@ -51,6 +51,7 @@ All API errors should use this envelope:
 | `400`       | `VALIDATION_ERROR` | Invalid body, query, parameter, or ObjectId              |
 | `400`       | `BAD_REQUEST`      | Other invalid request data                               |
 | `400`       | `INVALID_JSON`     | Malformed JSON request body                              |
+| `401`       | `UNAUTHORIZED`     | Private password missing or incorrect                    |
 | `404`       | `NOT_FOUND`        | Resource does not exist                                  |
 | `409`       | `CONFLICT`         | Duplicate name/slug/tag or a protected deletion conflict |
 | `500`       | `INTERNAL_ERROR`   | Unexpected server failure; no internal details exposed   |
@@ -248,6 +249,9 @@ Created resource:
 | `PATCH`  | `/questions/:id`         | Update question fields or reactivate an archived question       |
 | `PATCH`  | `/questions/:id/answer`  | Replace a question's answer                                     |
 | `PATCH`  | `/questions/:id/archive` | Archive a question                                              |
+| `GET`    | `/questions/private`     | List private questions; requires `X-Private-Password`           |
+| `GET`    | `/questions/:id/private` | Get a private question; requires `X-Private-Password`           |
+| `PATCH`  | `/questions/:id/private` | Mark a question private; requires `X-Private-Password`          |
 | `DELETE` | `/questions/:id`         | Hard-delete a question                                          |
 
 Create request:
@@ -261,14 +265,17 @@ Create request:
   "tagNames": ["architecture", "internals"],
   "answer": {
     "content": "A **generic** is a reusable type parameter.",
-    "format": "MARKDOWN"
+    "format": "MARKDOWN",
+    "shortAnswer": "A reusable type parameter.",
+    "mainPoints": "- Reuse a type-safe pattern\n- Preserve relationships between types",
+    "memoryMap": "Generic -> type parameter -> reusable constraint"
   }
 }
 ```
 
-`title`, `technologyId`, `topicId`, and `difficulty` are required. Title is trimmed and cannot be empty. Difficulty accepts `EASY`, `MEDIUM`, or `HARD`. The topic and technology must exist, and the topic must belong to the selected technology; a mismatch returns `400 VALIDATION_ERROR`, while a missing reference returns `404 NOT_FOUND`. `tagNames` is optional and accepts up to 50 names. Each is normalized using the tag normalization rules, resolved to an existing tag or created if missing, and persisted in `tagIds`. Names that normalize identically are resolved once. `answer` is optional; when present, `content` is required but may be the empty string, and `format` defaults to `MARKDOWN` (`MARKDOWN` or `PLAIN_TEXT`). New questions default to `ACTIVE`.
+`title`, `technologyId`, `topicId`, and `difficulty` are required. Title is trimmed and cannot be empty. Difficulty accepts `EASY`, `MEDIUM`, or `HARD`. The topic and technology must exist, and the topic must belong to the selected technology; a mismatch returns `400 VALIDATION_ERROR`, while a missing reference returns `404 NOT_FOUND`. `tagNames` is optional and accepts up to 50 names. Each is normalized using the tag normalization rules, resolved to an existing tag or created if missing, and persisted in `tagIds`. Names that normalize identically are resolved once. `answer` is optional; when present, `content` is required but may be the empty string, and `format` defaults to `MARKDOWN` (`MARKDOWN` or `PLAIN_TEXT`). Optional `shortAnswer`, `mainPoints`, and `memoryMap` fields are stored separately as Markdown source; raw HTML is not rendered. New questions default to `ACTIVE`.
 
-Create, detail, update, and answer-update responses use the standard success envelope and contain the full question, including `answer.content` when present. Create returns `201 Created`; reads and updates return `200 OK`.
+Create, detail, update, and answer-update responses use the standard success envelope and contain the full question, including answer content and any saved answer aids when present. Create returns `201 Created`; reads and updates return `200 OK`.
 
 List filters:
 
@@ -305,9 +312,16 @@ Example list item:
 
 `PATCH /questions/:id` accepts one or more of `title`, `technologyId`, `topicId`, `difficulty`, `tagNames`, and `status`. An empty body and unknown fields are rejected. Supplying `tagNames` replaces the question's tag set; `[]` clears it. `status` may be set to `ACTIVE` to restore an archived question; archive transitions use the dedicated endpoint.
 
-`PATCH /questions/:id/answer` accepts `{ "content": "...", "format": "MARKDOWN" }`. `content` is required but may be empty; omitted `format` defaults to `MARKDOWN`.
+`PATCH /questions/:id/answer` accepts `{ "content": "...", "format": "MARKDOWN", "shortAnswer": "...", "mainPoints": "...", "memoryMap": "..." }`. `content` is required but may be empty; omitted `format` defaults to `MARKDOWN`. The optional answer-aid fields are independently stored Markdown source. Each answer update replaces the full answer object, so omitted aid fields are removed.
 
 `PATCH /questions/:id/archive` accepts no request body and sets status to `ARCHIVED`; it returns the updated question in the success envelope. `DELETE /questions/:id` returns `204 No Content`. Missing question IDs return `404 NOT_FOUND`; malformed IDs or request values return `400 VALIDATION_ERROR`.
+
+`PATCH /questions/:id/private` is the only endpoint that marks a question private and requires the `X-Private-Password` header. Normal question lists/details, practice selection, and the web Question bank exclude private questions. `GET /questions/private` and `GET /questions/:id/private` require the same header and are used by the password-protected `/private` screen.
+
+```sh
+curl -X PATCH http://localhost:4000/api/v1/questions/<question-id>/private \
+  -H "X-Private-Password: <password>"
+```
 
 ### Client-side question import
 
@@ -315,7 +329,7 @@ The Import Center is a web workflow, not an API endpoint. It accepts Markdown (`
 
 Markdown record boundaries use `## Question: <title>`. Each record requires `Technology:`, `Topic:`, and `Difficulty:` metadata; optional `Tags:` is comma-separated. Optional `### Hint`, `### Short Answer`, `### Explanation`, `### Example`, and `### Key Takeaways` sections are combined into Markdown answer content.
 
-JSON has the form `{ "questions": [{ "title": "...", "technology": "...", "topic": "...", "difficulty": "MEDIUM", "tags": [], "answer": { "content": "...", "format": "MARKDOWN" } }] }`. Required fields are title, technology, topic, and difficulty. `tags` and `answer` are optional; answer content is a string and format is `MARKDOWN` or `PLAIN_TEXT` (default `MARKDOWN`). Unknown fields are rejected.
+JSON has the form `{ "questions": [{ "title": "...", "technology": "...", "topic": "...", "difficulty": "MEDIUM", "tags": [], "answer": { "content": "...", "format": "MARKDOWN", "shortAnswer": "...", "mainPoints": "...", "memoryMap": "..." } }] }`. Required fields are title, technology, topic, and difficulty. `tags` and `answer` are optional; answer content is a string and format is `MARKDOWN` or `PLAIN_TEXT` (default `MARKDOWN`). The three answer aids are optional Markdown source strings. Unknown fields are rejected.
 
 No write occurs on upload or parse. Users select valid records and confirm before the client sequentially calls `POST /questions`; importing does not overwrite existing questions. The user can explicitly select a possible duplicate, in which case a second record is created after confirmation. Failures are reported per record, and successful earlier writes are not rolled back. CSV and XLSX are unsupported.
 
@@ -326,17 +340,24 @@ No write occurs on upload or parse. Users select valid records and confirm befor
 | Method  | Path                                                  | Purpose                                             |
 | ------- | ----------------------------------------------------- | --------------------------------------------------- |
 | `GET`   | `/practice-sessions`                                  | List in-progress sessions for resumption            |
-| `GET`   | `/practice-sessions/eligible-count`                   | Count matching active questions for setup            |
-| `POST`  | `/practice-sessions`                                  | Create a randomized session                          |
+| `GET`   | `/practice-sessions/metrics`                          | Get all-time practice totals and recent activity    |
+| `GET`   | `/practice-sessions/eligible-count`                   | Count matching active questions for setup           |
+| `GET`   | `/practice-sessions/flashcards/count`                 | Count matching active questions with a short answer |
+| `GET`   | `/practice-sessions/flashcards`                       | Select a randomized flashcard deck                  |
+| `POST`  | `/practice-sessions`                                  | Create a randomized session                         |
 | `GET`   | `/practice-sessions/:id`                              | Get session progress and ordered question snapshots |
-| `GET`   | `/practice-sessions/:id/questions/:questionId`        | Get one question without an unrevealed answer        |
-| `POST`  | `/practice-sessions/:id/questions/:questionId/reveal` | Persist answer reveal and return saved answer         |
-| `PATCH` | `/practice-sessions/:id/questions/:questionId`        | Record confidence or skip an attempt                  |
-| `PATCH` | `/practice-sessions/:id/progress`                     | Persist current question index                       |
-| `POST`  | `/practice-sessions/:id/complete`                     | Complete a session and return its summary             |
-| `GET`   | `/practice-sessions/:id/summary`                      | Retrieve a completed session summary                  |
+| `GET`   | `/practice-sessions/:id/questions/:questionId`        | Get one question without an unrevealed answer       |
+| `POST`  | `/practice-sessions/:id/questions/:questionId/reveal` | Persist answer reveal and return saved answer       |
+| `PATCH` | `/practice-sessions/:id/questions/:questionId`        | Record confidence or skip an attempt                |
+| `PATCH` | `/practice-sessions/:id/progress`                     | Persist current question index                      |
+| `POST`  | `/practice-sessions/:id/complete`                     | Complete a session and return its summary           |
+| `GET`   | `/practice-sessions/:id/summary`                      | Retrieve a completed session summary                |
 
 `GET /practice-sessions/eligible-count` accepts optional comma-separated `topicIds` and `difficulty`; omitted/empty topics mean All Topics and omitted difficulty means `ALL`. It returns `{ "success": true, "data": { "count": 8 } }`. Only active questions are counted.
+
+`GET /practice-sessions/flashcards/count` accepts the same filters and counts active questions with a nonblank saved `shortAnswer`. `GET /practice-sessions/flashcards` also accepts `questionCount` (`"5"`, `"10"`, `"20"`, or `"ALL"`) and returns a random deck containing only question IDs and titles; answer content is fetched by the frontend only after the user flips a card. Flashcard decks are not practice sessions and do not contribute to practice metrics. A fixed count that is no longer available returns `400 VALIDATION_ERROR`.
+
+`GET /practice-sessions/metrics` returns all-time `totalSessions`, `completedSessions`, `inProgressSessions`, `totalQuestions`, `answeredQuestions`, `skippedQuestions`, `pendingQuestions`, and `confidenceDistribution` values, plus `recentActivity` with seven UTC dates and session-start counts (including zero-activity days). Repeated questions in different sessions count as separate attempts. Confidence is self-assessed, not an automatic grade.
 
 Create request:
 
@@ -417,7 +438,7 @@ Created session response:
 
 A fixed count that exceeds the number of matching active questions returns `400 VALIDATION_ERROR`; no matching questions returns `400 BAD_REQUEST`. The setup UI should use the count endpoint to disable unavailable fixed counts, and the create endpoint rechecks eligibility.
 
-`GET /practice-sessions` returns only `IN_PROGRESS` sessions. `GET /:id` resumes persisted progress. `GET /:id/questions/:questionId` returns metadata and attempt state but does not include answer content until the reveal route has been called. Reveal persists `revealedAt`; if the source question has no saved answer, the response omits `answer`.
+`GET /practice-sessions` returns only `IN_PROGRESS` sessions. `GET /:id` resumes persisted progress. `GET /:id/questions/:questionId` returns current question metadata and attempt state but does not include answer content or answer aids until the reveal route has been called. It falls back to the session's question snapshot if the source question no longer exists. Reveal persists `revealedAt`; if the source question has no saved answer, the response omits `answer`. Question and answer edits made in practice mode update the saved question globally; edits to metadata are reflected in the active question, while session summaries continue to use their persisted snapshots. Flashcard confidence selections are temporary for the open deck and are not included in practice-session metrics.
 
 Attempt updates accept exactly one of:
 
