@@ -8,6 +8,15 @@ import { LoadingState } from '@/components/states/LoadingState'
 
 const router = createBrowserRouter([
   {
+    path: '/flashcards',
+    hydrateFallbackElement: <LoadingState label="Loading flashcards" />,
+    lazy: async () => {
+      const { FlashcardsPage } =
+        await import('@/features/practice/FlashcardsPage')
+      return { Component: FlashcardsPage }
+    },
+  },
+  {
     path: '/',
     element: <AppLayout />,
     children: [
@@ -37,6 +46,39 @@ const router = createBrowserRouter([
           const { QuestionsPage } =
             await import('@/features/questions/QuestionsPage')
           return { Component: QuestionsPage }
+        },
+      },
+      {
+        path: 'private',
+        hydrateFallbackElement: (
+          <LoadingState label="Loading private questions" />
+        ),
+        lazy: async () => {
+          const { PrivateQuestionsPage } =
+            await import('@/features/questions/PrivateQuestionsPage')
+          return { Component: PrivateQuestionsPage }
+        },
+      },
+      {
+        path: 'private/new',
+        hydrateFallbackElement: (
+          <LoadingState label="Loading private question form" />
+        ),
+        lazy: async () => {
+          const { NewQuestionPage } =
+            await import('@/features/questions/NewQuestionPage')
+          return { Component: NewQuestionPage }
+        },
+      },
+      {
+        path: 'private/:id',
+        hydrateFallbackElement: (
+          <LoadingState label="Loading private question details" />
+        ),
+        lazy: async () => {
+          const { QuestionDetailPage } =
+            await import('@/features/questions/QuestionDetailPage')
+          return { Component: QuestionDetailPage }
         },
       },
       {
@@ -88,6 +130,14 @@ const router = createBrowserRouter([
           const { PracticeSessionPage } =
             await import('@/features/practice/PracticeSessionPage')
           return { Component: PracticeSessionPage }
+        },
+      },
+      {
+        path: 'metrics',
+        hydrateFallbackElement: <LoadingState label="Loading metrics" />,
+        lazy: async () => {
+          const { MetricsPage } = await import('@/features/metrics/MetricsPage')
+          return { Component: MetricsPage }
         },
       },
       {

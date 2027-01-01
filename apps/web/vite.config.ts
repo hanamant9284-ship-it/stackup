@@ -11,6 +11,9 @@ export default defineConfig({
     },
   },
   server: {
+    allowedHosts: [
+      'hush-wagon-daily.ngrok-free.dev'
+    ],
     proxy: {
       '/api': {
         target: 'http://localhost:4000',

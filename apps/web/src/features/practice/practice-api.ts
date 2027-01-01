@@ -1,7 +1,9 @@
 import {
   CreatePracticeSessionInputSchema,
   MongoObjectIdSchema,
+  PracticeMetricsSchema,
   PracticeEligibleQuestionCountQuerySchema,
+  PracticeFlashcardDeckSchema,
   PracticeSessionListItemSchema,
   PracticeQuestionSchema,
   PracticeSessionSchema,
@@ -11,7 +13,9 @@ import {
 } from '@developer-prep/shared'
 import type {
   CreatePracticeSessionInput,
+  PracticeMetrics,
   PracticeEligibleQuestionCountQuery,
+  PracticeFlashcard,
   PracticeQuestion,
   PracticeSession,
   PracticeSessionSummary,
@@ -38,6 +42,10 @@ export async function listInProgressPracticeSessions() {
   return requireData('/practice-sessions', PracticeSessionListSchema)
 }
 
+export async function getPracticeMetrics(): Promise<PracticeMetrics> {
+  return requireData('/practice-sessions/metrics', PracticeMetricsSchema)
+}
+
 export async function countEligiblePracticeQuestions(
   input: PracticeEligibleQuestionCountQuery,
 ): Promise<number> {
@@ -54,6 +62,38 @@ export async function countEligiblePracticeQuestions(
   return result.count
 }
 
+export async function countEligibleFlashcards(
+  input: PracticeEligibleQuestionCountQuery,
+): Promise<number> {
+  const parsedInput = PracticeEligibleQuestionCountQuerySchema.parse(input)
+  const search = new URLSearchParams()
+  if (parsedInput.topicIds.length > 0) {
+    search.set('topicIds', parsedInput.topicIds.join(','))
+  }
+  search.set('difficulty', parsedInput.difficulty)
+  const result = await requireData(
+    `/practice-sessions/flashcards/count?${search.toString()}`,
+    z.object({ count: z.number().int().nonnegative() }).strict(),
+  )
+  return result.count
+}
+
+export async function getPracticeFlashcardDeck(
+  input: CreatePracticeSessionInput,
+): Promise<PracticeFlashcard[]> {
+  const parsedInput = CreatePracticeSessionInputSchema.parse(input)
+  const search = new URLSearchParams()
+  if (parsedInput.topicIds.length > 0) {
+    search.set('topicIds', parsedInput.topicIds.join(','))
+  }
+  search.set('difficulty', parsedInput.difficulty)
+  search.set('questionCount', parsedInput.questionCount)
+  return requireData(
+    `/practice-sessions/flashcards?${search.toString()}`,
+    PracticeFlashcardDeckSchema,
+  )
+}
+
 export async function createPracticeSession(
   input: CreatePracticeSessionInput,
 ): Promise<PracticeSession> {
@@ -64,9 +104,7 @@ export async function createPracticeSession(
   })
 }
 
-export async function getPracticeSession(
-  id: string,
-): Promise<PracticeSession> {
+export async function getPracticeSession(id: string): Promise<PracticeSession> {
   const parsedId = MongoObjectIdSchema.parse(id)
   return requireData(
     `/practice-sessions/${encodeURIComponent(parsedId)}`,

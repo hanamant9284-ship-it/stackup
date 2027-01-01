@@ -104,7 +104,7 @@ function TopicForm({
               Technology
             </label>
             <select
-              className="border-border focus-visible:ring-primary rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+              className="border-border focus-visible:ring-primary bg-card rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
               id="topic-technology"
               onChange={(event) => setTechnologyId(event.target.value)}
               required
@@ -125,7 +125,7 @@ function TopicForm({
             </label>
             <input
               autoFocus
-              className="border-border focus-visible:ring-primary rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+              className="border-border focus-visible:ring-primary bg-card rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
               id="topic-name"
               name="name"
               onChange={(event) => setName(event.target.value)}
@@ -143,7 +143,7 @@ function TopicForm({
               <span className="text-muted-foreground">(optional)</span>
             </label>
             <textarea
-              className="border-border focus-visible:ring-primary min-h-20 resize-y rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+              className="border-border focus-visible:ring-primary bg-card min-h-20 resize-y rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
               id="topic-description"
               name="description"
               onChange={(event) => setDescription(event.target.value)}
@@ -365,7 +365,7 @@ export function TopicsPage() {
                 Filter by technology
               </label>
               <select
-                className="border-border rounded-lg border bg-white px-3 py-2 text-sm"
+                className="border-border bg-card rounded-lg border px-3 py-2 text-sm"
                 id="topic-filter"
                 onChange={(event) => changeTechnologyFilter(event.target.value)}
                 value={selectedTechnologyId ?? ''}

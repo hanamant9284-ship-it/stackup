@@ -42,7 +42,7 @@ export function AnswerEditor({
             Answer format
           </label>
           <select
-            className="border-border rounded-lg border bg-white px-3 py-2.5 text-sm"
+            className="border-border bg-card rounded-lg border px-3 py-2.5 text-sm"
             id={`${id}-format`}
             onChange={(event) => changeFormat(event.target.value)}
             value={value.format}
@@ -79,7 +79,7 @@ export function AnswerEditor({
             Answer content
           </label>
           <textarea
-            className="border-border focus-visible:ring-primary min-h-56 resize-y rounded-xl border bg-white px-3 py-2.5 font-mono text-sm leading-6 outline-none focus-visible:ring-2"
+            className="border-border focus-visible:ring-primary bg-card min-h-56 resize-y rounded-xl border px-3 py-2.5 font-mono text-sm leading-6 outline-none focus-visible:ring-2"
             id={`${id}-content`}
             onChange={(event) =>
               onChange({ ...value, content: event.target.value })
@@ -90,12 +90,29 @@ export function AnswerEditor({
           <p className="text-muted-foreground text-xs">
             Markdown source is saved as text. Raw HTML is not rendered.
           </p>
+          <div className="grid gap-1.5">
+            <div className="grid gap-1.5">
+              <label
+                className="text-sm font-medium"
+                htmlFor={`${id}-short-answer`}
+              >
+                Short answer
+              </label>
+              <textarea
+                className="border-border focus-visible:ring-primary bg-card min-h-24 resize-y rounded-xl border px-3 py-2.5 text-sm leading-6 outline-none focus-visible:ring-2"
+                id={`${id}-short-answer`}
+                onChange={(event) =>
+                  onChange({ ...value, shortAnswer: event.target.value })
+                }
+                placeholder="Write the concise answer."
+                value={value.shortAnswer ?? ''}
+              />
+            </div>
+          </div>
         </div>
       ) : (
-        <div className="border-border min-h-40 rounded-xl border bg-white p-4">
-          <AnswerContent
-            answer={{ content: value.content, format: value.format }}
-          />
+        <div className="border-border bg-card min-h-40 rounded-xl border p-4">
+          <AnswerContent answer={value} />
         </div>
       )}
 

@@ -44,7 +44,7 @@ function TagForm({ tag, isPending, onCancel, onSubmit }: TagFormProps) {
         </label>
         <input
           autoFocus={Boolean(tag)}
-          className="border-border focus-visible:ring-primary rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+          className="border-border focus-visible:ring-primary bg-card rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
           id={id}
           onChange={(event) => setName(event.target.value)}
           aria-describedby={validationMessage ? `${id}-error` : undefined}
@@ -203,7 +203,7 @@ export function TagsPage() {
                 Search tags
               </label>
               <input
-                className="border-border rounded-lg border bg-white px-3 py-2 text-sm"
+                className="border-border bg-card rounded-lg border px-3 py-2 text-sm"
                 id="tag-search"
                 onChange={(event) => {
                   setSearch(event.target.value)

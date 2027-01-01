@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Boxes } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { EmptyState } from '@/components/states/EmptyState'
 import { ErrorState } from '@/components/states/ErrorState'
@@ -22,13 +22,16 @@ function getErrorMessage(error: unknown): string {
 
 export function NewQuestionPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const isPrivate = location.pathname.startsWith('/private')
+  const listPath = isPrivate ? '/private' : '/questions'
   const queryClient = useQueryClient()
   const { technologiesQuery, topicsQuery, tagsQuery } = useQuestionLookups()
   const createMutation = useMutation({
     mutationFn: (input: CreateQuestionInput) => createQuestion(input),
     onSuccess: async (question) => {
       await queryClient.invalidateQueries({ queryKey: ['questions'] })
-      navigate(`/questions/${question.id}`)
+      navigate(isPrivate ? '/private' : `/questions/${question.id}`)
     },
   })
 
@@ -41,13 +44,13 @@ export function NewQuestionPage() {
     <div className="page-stack">
       <PageHeader
         actions={
-          <Link className="back-link" to="/questions">
+          <Link className="back-link" to={listPath}>
             <ArrowLeft aria-hidden="true" size={16} />
             Back to questions
           </Link>
         }
         description="Capture a prompt, organize it by technology and topic, and add an answer whenever you are ready."
-        eyebrow="QUESTION BANK"
+        eyebrow={isPrivate ? 'PRIVATE' : 'QUESTION BANK'}
         title="Add a question"
       />
 
@@ -113,7 +116,7 @@ export function NewQuestionPage() {
         <QuestionForm
           isPending={createMutation.isPending}
           mode="create"
-          onCancel={() => navigate('/questions')}
+          onCancel={() => navigate(listPath)}
           onSubmit={(input) => createMutation.mutate(input)}
           tags={tagsQuery.data ?? []}
           technologies={technologiesQuery.data ?? []}

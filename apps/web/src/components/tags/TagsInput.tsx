@@ -111,7 +111,7 @@ export function TagsInput({
       <label className="text-sm font-medium" htmlFor={id}>
         {label}
       </label>
-      <div className="border-border focus-within:ring-primary rounded-xl border bg-white p-2 focus-within:ring-2">
+      <div className="border-border focus-within:ring-primary bg-card rounded-xl border p-2 focus-within:ring-2">
         {value.length > 0 && (
           <ul aria-label="Selected tags" className="mb-2 flex flex-wrap gap-2">
             {value.map((tag) => (
@@ -155,7 +155,7 @@ export function TagsInput({
       </div>
       {isOpen && (
         <ul
-          className="border-border max-h-52 overflow-y-auto rounded-xl border bg-white p-1 shadow-lg"
+          className="border-border bg-card max-h-52 overflow-y-auto rounded-xl border p-1 shadow-lg"
           id={`${id}-suggestions`}
           role="listbox"
         >

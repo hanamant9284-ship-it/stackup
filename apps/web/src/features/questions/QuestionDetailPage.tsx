@@ -7,7 +7,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { ErrorState } from '@/components/states/ErrorState'
 import { LoadingState } from '@/components/states/LoadingState'
@@ -25,7 +25,13 @@ import {
   getQuestion,
   updateQuestion,
   updateQuestionAnswer,
+  getPrivateQuestion,
+  updatePrivateQuestion,
+  updatePrivateQuestionAnswer,
+  archivePrivateQuestion,
+  deletePrivateQuestion,
 } from './question-api'
+import { getPrivatePassword, setPrivatePassword } from './private-password'
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiError || error instanceof Error) {
@@ -36,15 +42,29 @@ function getErrorMessage(error: unknown): string {
 
 function defaultAnswer(question: Question): QuestionAnswerInput {
   return question.answer
-    ? { content: question.answer.content, format: question.answer.format }
+    ? { ...question.answer }
     : { content: '', format: 'MARKDOWN' }
 }
 
 export function QuestionDetailPage() {
   const { id } = useParams()
+  const location = useLocation()
+  const isPrivate = location.pathname.startsWith('/private/')
+  const [privatePassword] = useState(() => {
+    const saved = getPrivatePassword()
+    if (saved) return saved
+    if (!isPrivate) return ''
+    const entered = window.prompt('Enter the private questions password') ?? ''
+    if (entered) setPrivatePassword(entered)
+    return entered
+  })
   const parsedId = QuestionIdParamsSchema.safeParse({ id })
   const questionId = parsedId.success ? parsedId.data.id : undefined
   const navigate = useNavigate()
+  const questionsListLocation = {
+    pathname: isPrivate ? '/private' : '/questions',
+    search: location.search,
+  }
   const queryClient = useQueryClient()
   const { technologiesQuery, topicsQuery, tagsQuery } = useQuestionLookups()
   const [isEditing, setIsEditing] = useState(false)
@@ -62,7 +82,9 @@ export function QuestionDetailPage() {
       if (!questionId) {
         throw new Error('The question ID is invalid.')
       }
-      return getQuestion(questionId)
+      return isPrivate
+        ? getPrivateQuestion(questionId, privatePassword)
+        : getQuestion(questionId)
     },
     enabled: questionId !== undefined,
   })
@@ -72,7 +94,9 @@ export function QuestionDetailPage() {
   const updateMutation = useMutation({
     mutationFn: (input: UpdateQuestionInput) => {
       if (!questionId) throw new Error('The question ID is invalid.')
-      return updateQuestion(questionId, input)
+      return isPrivate
+        ? updatePrivateQuestion(questionId, input, privatePassword)
+        : updateQuestion(questionId, input)
     },
     onSuccess: async () => {
       setIsEditing(false)
@@ -82,7 +106,9 @@ export function QuestionDetailPage() {
   const answerMutation = useMutation({
     mutationFn: (input: QuestionAnswerInput) => {
       if (!questionId) throw new Error('The question ID is invalid.')
-      return updateQuestionAnswer(questionId, input)
+      return isPrivate
+        ? updatePrivateQuestionAnswer(questionId, input, privatePassword)
+        : updateQuestionAnswer(questionId, input)
     },
     onSuccess: async () => {
       setIsAnswerEditing(false)
@@ -92,21 +118,25 @@ export function QuestionDetailPage() {
   const archiveMutation = useMutation({
     mutationFn: () => {
       if (!questionId) throw new Error('The question ID is invalid.')
-      return archiveQuestion(questionId)
+      return isPrivate
+        ? archivePrivateQuestion(questionId, privatePassword)
+        : archiveQuestion(questionId)
     },
     onSuccess: async () => {
       await invalidateQuestions()
-      navigate('/questions')
+      navigate(questionsListLocation)
     },
   })
   const deleteMutation = useMutation({
     mutationFn: () => {
       if (!questionId) throw new Error('The question ID is invalid.')
-      return deleteQuestion(questionId)
+      return isPrivate
+        ? deletePrivateQuestion(questionId, privatePassword)
+        : deleteQuestion(questionId)
     },
     onSuccess: async () => {
       await invalidateQuestions()
-      navigate('/questions')
+      navigate(questionsListLocation)
     },
   })
 
@@ -120,7 +150,7 @@ export function QuestionDetailPage() {
         />
         <ErrorState
           action={
-            <Link className="back-link" to="/questions">
+            <Link className="back-link" to={questionsListLocation}>
               <ArrowLeft aria-hidden="true" size={16} />
               Back to questions
             </Link>
@@ -173,7 +203,7 @@ export function QuestionDetailPage() {
               >
                 Try again
               </Button>
-              <Link className="back-link" to="/questions">
+              <Link className="back-link" to={questionsListLocation}>
                 <ArrowLeft aria-hidden="true" size={16} />
                 Back to questions
               </Link>
@@ -208,7 +238,7 @@ export function QuestionDetailPage() {
     <div className="page-stack">
       <PageHeader
         actions={
-          <Link className="back-link" to="/questions">
+          <Link className="back-link" to={questionsListLocation}>
             <ArrowLeft aria-hidden="true" size={16} />
             Back to questions
           </Link>

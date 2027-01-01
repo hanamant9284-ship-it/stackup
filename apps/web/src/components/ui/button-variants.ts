@@ -9,7 +9,7 @@ export const buttonVariants = cva(
           'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        outline: 'border border-border bg-white text-foreground hover:bg-muted',
+        outline: 'border border-border bg-card text-foreground hover:bg-muted',
         ghost: 'text-muted-foreground hover:bg-muted hover:text-foreground',
       },
       size: {

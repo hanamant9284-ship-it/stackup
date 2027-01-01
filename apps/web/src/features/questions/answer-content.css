@@ -119,3 +119,43 @@
   line-height: 1.75;
   white-space: pre-wrap;
 }
+
+:root[data-theme='dark'] .markdown-answer,
+:root[data-theme='dark'] .answer-plain-text {
+  color: #c9cbd9;
+}
+
+:root[data-theme='dark'] .markdown-answer h1,
+:root[data-theme='dark'] .markdown-answer h2,
+:root[data-theme='dark'] .markdown-answer h3,
+:root[data-theme='dark'] .markdown-answer h4 {
+  color: #ececf5;
+}
+
+:root[data-theme='dark'] .markdown-answer blockquote {
+  border-color: #716acb;
+  color: #c0bcf2;
+}
+
+:root[data-theme='dark'] .markdown-answer a {
+  color: #aaa4ff;
+}
+
+:root[data-theme='dark'] .markdown-answer :not(pre) > code {
+  color: #d0ccff;
+  background: #302d50;
+}
+
+:root[data-theme='dark'] .markdown-answer pre {
+  border-color: #36394c;
+}
+
+:root[data-theme='dark'] .markdown-answer th,
+:root[data-theme='dark'] .markdown-answer td {
+  border-color: #36394c;
+}
+
+:root[data-theme='dark'] .markdown-answer th {
+  color: #ececf5;
+  background: #282b3c;
+}

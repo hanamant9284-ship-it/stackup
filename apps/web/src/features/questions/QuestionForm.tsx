@@ -34,7 +34,10 @@ type QuestionFormProps = SharedQuestionFormProps &
       }
     | {
         mode: 'edit'
-        question: Question
+        question: Pick<
+          Question,
+          'title' | 'technologyId' | 'topicId' | 'difficulty' | 'tagIds'
+        >
         onSubmit: (input: UpdateQuestionInput) => void
       }
   )
@@ -123,7 +126,7 @@ export function QuestionForm(props: QuestionFormProps) {
             </label>
             <input
               autoFocus
-              className="border-border focus-visible:ring-primary rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+              className="border-border focus-visible:ring-primary bg-card rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
               id="question-title"
               onChange={(event) => setTitle(event.target.value)}
               required
@@ -140,7 +143,7 @@ export function QuestionForm(props: QuestionFormProps) {
                 Technology
               </label>
               <select
-                className="border-border focus-visible:ring-primary rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+                className="border-border focus-visible:ring-primary bg-card rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
                 id="question-technology"
                 onChange={(event) => {
                   setTechnologyId(event.target.value)
@@ -176,7 +179,7 @@ export function QuestionForm(props: QuestionFormProps) {
                 Topic
               </label>
               <select
-                className="border-border focus-visible:ring-primary rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+                className="border-border focus-visible:ring-primary bg-card rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
                 disabled={!technologyId}
                 id="question-topic"
                 onChange={(event) => setTopicId(event.target.value)}
@@ -202,7 +205,7 @@ export function QuestionForm(props: QuestionFormProps) {
               Difficulty
             </label>
             <select
-              className="border-border focus-visible:ring-primary rounded-xl border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+              className="border-border focus-visible:ring-primary bg-card rounded-xl border px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
               id="question-difficulty"
               onChange={(event) =>
                 setDifficulty(

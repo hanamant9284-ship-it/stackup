@@ -7,11 +7,12 @@ import type {
 import {
   PracticeDifficultySchema,
   PracticeQuestionCountSchema,
+  PracticeTopicIdsSchema,
 } from '@developer-prep/shared'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowRight, BookOpenCheck, RotateCcw } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, BookOpenCheck, Layers, RotateCcw } from 'lucide-react'
+import { useId, useMemo } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { ErrorState } from '@/components/states/ErrorState'
 import { LoadingState } from '@/components/states/LoadingState'
@@ -20,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ApiError } from '@/lib/api-client'
 import { useQuestionLookups } from '@/features/questions/question-data'
 import {
+  countEligibleFlashcards,
   countEligiblePracticeQuestions,
   createPracticeSession,
   listInProgressPracticeSessions,
@@ -39,13 +41,33 @@ function getTopicLabel(topic: Topic, technologyNames: Map<string, string>) {
 
 export function PracticePage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const topicFieldId = useId()
   const difficultyFieldId = useId()
   const countFieldId = useId()
-  const [topicIds, setTopicIds] = useState<MongoObjectId[]>([])
-  const [difficulty, setDifficulty] = useState<PracticeDifficulty>('ALL')
-  const [questionCount, setQuestionCount] =
-    useState<PracticeQuestionCount>('10')
+  const topicIdsResult = PracticeTopicIdsSchema.safeParse(
+    searchParams.getAll('topicId'),
+  )
+  const difficultyResult = PracticeDifficultySchema.safeParse(
+    searchParams.get('difficulty') ?? 'ALL',
+  )
+  const questionCountResult = PracticeQuestionCountSchema.safeParse(
+    searchParams.get('questionCount') ?? '10',
+  )
+  const topicIds = topicIdsResult.success ? topicIdsResult.data : []
+  const difficulty = difficultyResult.success ? difficultyResult.data : 'ALL'
+  const questionCount = questionCountResult.success
+    ? questionCountResult.data
+    : '10'
+  const invalidSavedFilters =
+    !topicIdsResult.success ||
+    !difficultyResult.success ||
+    !questionCountResult.success
+  const hasSavedFilters =
+    topicIds.length > 0 ||
+    difficulty !== 'ALL' ||
+    questionCount !== '10' ||
+    invalidSavedFilters
   const { technologiesQuery, topicsQuery } = useQuestionLookups({
     includeTags: false,
   })
@@ -55,8 +77,11 @@ export function PracticePage() {
   })
   const countQuery = useQuery({
     queryKey: ['practice-sessions', 'eligible-count', topicIds, difficulty],
-    queryFn: () =>
-      countEligiblePracticeQuestions({ topicIds, difficulty }),
+    queryFn: () => countEligiblePracticeQuestions({ topicIds, difficulty }),
+  })
+  const flashcardCountQuery = useQuery({
+    queryKey: ['practice-sessions', 'flashcard-count', topicIds, difficulty],
+    queryFn: () => countEligibleFlashcards({ topicIds, difficulty }),
   })
   const createMutation = useMutation({
     mutationFn: createPracticeSession,
@@ -65,13 +90,12 @@ export function PracticePage() {
 
   const technologyNames = useMemo(
     () =>
-      new Map(
-        (technologiesQuery.data ?? []).map(({ id, name }) => [id, name]),
-      ),
+      new Map((technologiesQuery.data ?? []).map(({ id, name }) => [id, name])),
     [technologiesQuery.data],
   )
   const topics = topicsQuery.data ?? []
   const matchingCount = countQuery.data
+  const matchingFlashcardCount = flashcardCountQuery.data
   const requestedFixedCount =
     questionCount === 'ALL' ? null : Number(questionCount)
   const canStart =
@@ -79,19 +103,70 @@ export function PracticePage() {
     matchingCount > 0 &&
     (requestedFixedCount === null || matchingCount >= requestedFixedCount) &&
     !createMutation.isPending
+  const canStartFlashcards =
+    matchingFlashcardCount !== undefined &&
+    matchingFlashcardCount > 0 &&
+    (requestedFixedCount === null ||
+      matchingFlashcardCount >= requestedFixedCount) &&
+    !flashcardCountQuery.isFetching &&
+    !flashcardCountQuery.error
   const lookupError = technologiesQuery.error ?? topicsQuery.error
 
+  function updatePracticeFilters(updates: {
+    topicIds?: MongoObjectId[]
+    difficulty?: PracticeDifficulty
+    questionCount?: PracticeQuestionCount
+  }) {
+    const next = new URLSearchParams(searchParams)
+    if (Object.hasOwn(updates, 'topicIds')) {
+      next.delete('topicId')
+      updates.topicIds?.forEach((id) => next.append('topicId', id))
+    }
+    if (Object.hasOwn(updates, 'difficulty')) {
+      next.delete('difficulty')
+      if (updates.difficulty && updates.difficulty !== 'ALL') {
+        next.set('difficulty', updates.difficulty)
+      }
+    }
+    if (Object.hasOwn(updates, 'questionCount')) {
+      next.delete('questionCount')
+      if (updates.questionCount && updates.questionCount !== '10') {
+        next.set('questionCount', updates.questionCount)
+      }
+    }
+    setSearchParams(next, { replace: true })
+  }
+
+  function clearFilters() {
+    updatePracticeFilters({
+      topicIds: [],
+      difficulty: 'ALL',
+      questionCount: '10',
+    })
+  }
+
   function toggleTopic(id: MongoObjectId) {
-    setTopicIds((current) =>
-      current.includes(id)
-        ? current.filter((topicId) => topicId !== id)
-        : [...current, id],
-    )
+    updatePracticeFilters({
+      topicIds: topicIds.includes(id)
+        ? topicIds.filter((topicId) => topicId !== id)
+        : [...topicIds, id],
+    })
   }
 
   function retryLookups() {
     void technologiesQuery.refetch()
     void topicsQuery.refetch()
+  }
+
+  function startFlashcards() {
+    const params = new URLSearchParams()
+    topicIds.forEach((topicId) => params.append('topicId', topicId))
+    if (difficulty !== 'ALL') params.set('difficulty', difficulty)
+    if (questionCount !== '10') {
+      params.set('questionCount', questionCount)
+    }
+    const query = params.toString()
+    navigate(query ? `/flashcards?${query}` : '/flashcards')
   }
 
   return (
@@ -115,11 +190,23 @@ export function PracticePage() {
       )}
 
       <Card>
-        <CardHeader>
-          <p className="section-eyebrow">SESSION SETUP</p>
-          <CardTitle>Choose what to practice</CardTitle>
+        <CardHeader className="flex-row items-center justify-between gap-4">
+          <div>
+            <p className="section-eyebrow">SESSION SETUP</p>
+            <CardTitle>Choose what to practice</CardTitle>
+          </div>
+          {hasSavedFilters && (
+            <Button onClick={clearFilters} type="button" variant="ghost">
+              Clear filters
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="grid gap-6">
+          {invalidSavedFilters && (
+            <p className="text-destructive text-sm" role="alert">
+              Invalid saved filters were ignored. Clear filters to reset them.
+            </p>
+          )}
           {topicsQuery.isLoading ? (
             <LoadingState label="Loading topics" />
           ) : !lookupError ? (
@@ -130,7 +217,7 @@ export function PracticePage() {
               <label className="flex items-center gap-2 text-sm">
                 <input
                   checked={topicIds.length === 0}
-                  onChange={() => setTopicIds([])}
+                  onChange={() => updatePracticeFilters({ topicIds: [] })}
                   type="checkbox"
                 />
                 All Topics
@@ -164,14 +251,21 @@ export function PracticePage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <label className="text-sm font-medium" htmlFor={difficultyFieldId}>
+              <label
+                className="text-sm font-medium"
+                htmlFor={difficultyFieldId}
+              >
                 Difficulty
               </label>
               <select
                 className="border-input bg-background rounded-lg border px-3 py-2 text-sm"
                 id={difficultyFieldId}
                 onChange={(event) =>
-                  setDifficulty(PracticeDifficultySchema.parse(event.target.value))
+                  updatePracticeFilters({
+                    difficulty: PracticeDifficultySchema.parse(
+                      event.target.value,
+                    ),
+                  })
                 }
                 value={difficulty}
               >
@@ -190,9 +284,11 @@ export function PracticePage() {
                 className="border-input bg-background rounded-lg border px-3 py-2 text-sm"
                 id={countFieldId}
                 onChange={(event) =>
-                  setQuestionCount(
-                    PracticeQuestionCountSchema.parse(event.target.value),
-                  )
+                  updatePracticeFilters({
+                    questionCount: PracticeQuestionCountSchema.parse(
+                      event.target.value,
+                    ),
+                  })
                 }
                 value={questionCount}
               >
@@ -231,8 +327,8 @@ export function PracticePage() {
             />
           ) : matchingCount === 0 ? (
             <p className="text-destructive text-sm" role="status">
-              No active questions match these filters. Add or activate
-              questions before starting.
+              No active questions match these filters. Add or activate questions
+              before starting.
             </p>
           ) : (
             <p className="text-muted-foreground text-sm" role="status">
@@ -247,7 +343,30 @@ export function PracticePage() {
               title="Could not start practice"
             />
           )}
-          <div>
+          {flashcardCountQuery.isLoading ? (
+            <LoadingState label="Counting flashcards with short answers" />
+          ) : flashcardCountQuery.error ? (
+            <ErrorState
+              action={
+                <Button
+                  onClick={() => void flashcardCountQuery.refetch()}
+                  type="button"
+                  variant="outline"
+                >
+                  Retry count
+                </Button>
+              }
+              message={getErrorMessage(flashcardCountQuery.error)}
+              title="Could not count matching flashcards"
+            />
+          ) : (
+            <p className="text-muted-foreground text-sm" role="status">
+              {matchingFlashcardCount} flashcard
+              {matchingFlashcardCount === 1 ? '' : 's'} have a saved short
+              answer.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
             <Button
               disabled={!canStart}
               onClick={() =>
@@ -261,6 +380,15 @@ export function PracticePage() {
             >
               <BookOpenCheck aria-hidden="true" size={16} />
               {createMutation.isPending ? 'Starting…' : 'Start practice'}
+            </Button>
+            <Button
+              disabled={!canStartFlashcards}
+              onClick={startFlashcards}
+              type="button"
+              variant="outline"
+            >
+              <Layers aria-hidden="true" size={16} />
+              Start flashcards
             </Button>
           </div>
         </CardContent>
@@ -299,8 +427,8 @@ export function PracticePage() {
                     {session.totalQuestions === 1 ? '' : 's'}
                   </p>
                   <p className="text-muted-foreground text-sm">
-                    Progress saved · Question{' '}
-                    {session.currentQuestionIndex + 1} of {session.totalQuestions}
+                    Progress saved · Question {session.currentQuestionIndex + 1}{' '}
+                    of {session.totalQuestions}
                   </p>
                 </div>
                 <Button
@@ -323,7 +451,7 @@ export function PracticePage() {
       </Card>
 
       <Link
-        className="text-muted-foreground inline-flex w-fit items-center gap-2 text-sm hover:text-foreground"
+        className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-2 text-sm"
         to="/questions"
       >
         <RotateCcw aria-hidden="true" size={14} />

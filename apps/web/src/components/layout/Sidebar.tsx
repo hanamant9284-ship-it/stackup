@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   BookOpen,
   Boxes,
   FileUp,
@@ -9,7 +10,11 @@ import {
   Tags,
   type LucideIcon,
 } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
+import {
+  getPrivatePassword,
+  setPrivatePassword,
+} from '@/features/questions/private-password'
 
 interface NavigationItem {
   label: string
@@ -26,9 +31,23 @@ const navigationItems: NavigationItem[] = [
   { label: 'Question bank', to: '/questions', icon: BookOpen },
   { label: 'Import Center', to: '/import', icon: FileUp },
   { label: 'Practice', to: '/practice', icon: Mic2 },
+  { label: 'Metrics', to: '/metrics', icon: BarChart3 },
 ]
 
 export function Sidebar() {
+  const navigate = useNavigate()
+
+  function openPrivate() {
+    let password = getPrivatePassword()
+    if (!password) {
+      password = window.prompt('Enter the private questions password') ?? ''
+    }
+    if (password) {
+      setPrivatePassword(password)
+      navigate('/private')
+    }
+  }
+
   return (
     <aside className="sidebar">
       <NavLink
@@ -50,7 +69,7 @@ export function Sidebar() {
           <NavLink
             key={to}
             className={({ isActive }) =>
-              `sidebar-link${isActive ? 'sidebar-link-active' : ''}`
+              isActive ? 'sidebar-link sidebar-link-active' : 'sidebar-link'
             }
             to={to}
           >
@@ -58,6 +77,12 @@ export function Sidebar() {
             <span>{label}</span>
           </NavLink>
         ))}
+        <button
+          aria-label="Open private questions"
+          className="private-sidebar-trigger"
+          onClick={openPrivate}
+          type="button"
+        />
       </nav>
 
       <div className="sidebar-note">

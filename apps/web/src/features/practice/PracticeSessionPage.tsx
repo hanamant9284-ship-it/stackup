@@ -2,15 +2,12 @@ import {
   PracticeSessionIdParamsSchema,
   type PracticeConfidence,
   type PracticeSession,
+  type QuestionAnswerInput,
+  type UpdateQuestionInput,
 } from '@developer-prep/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Eye,
-  Flag,
-} from 'lucide-react'
-import { useMemo } from 'react'
+import { ArrowLeft, ArrowRight, Eye, Flag, Pencil } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { ErrorState } from '@/components/states/ErrorState'
@@ -18,6 +15,12 @@ import { LoadingState } from '@/components/states/LoadingState'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { AnswerEditor } from '@/features/questions/AnswerEditor'
+import { QuestionForm } from '@/features/questions/QuestionForm'
+import {
+  updateQuestion,
+  updateQuestionAnswer,
+} from '@/features/questions/question-api'
 import { ApiError } from '@/lib/api-client'
 import { useQuestionLookups } from '@/features/questions/question-data'
 import { AnswerContent } from '@/features/questions/AnswerContent'
@@ -68,6 +71,12 @@ export function PracticeSessionPage() {
   const sessionId = parsedId.success ? parsedId.data.id : undefined
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const [isQuestionEditing, setIsQuestionEditing] = useState(false)
+  const [isAnswerEditing, setIsAnswerEditing] = useState(false)
+  const [answerDraft, setAnswerDraft] = useState<QuestionAnswerInput>({
+    content: '',
+    format: 'MARKDOWN',
+  })
   const { technologiesQuery, topicsQuery, tagsQuery } = useQuestionLookups()
   const sessionQuery = useQuery({
     queryKey: ['practice-sessions', 'detail', sessionId],
@@ -109,8 +118,58 @@ export function PracticeSessionPage() {
     },
     onSuccess: (question) => queryClient.setQueryData(questionKey, question),
   })
+  const questionEditMutation = useMutation({
+    mutationFn: (input: UpdateQuestionInput) => {
+      if (!current) {
+        throw new Error('The current practice question is unavailable.')
+      }
+      return updateQuestion(current.questionId, input)
+    },
+    onSuccess: async (updatedQuestion) => {
+      setIsQuestionEditing(false)
+      queryClient.setQueryData(
+        ['questions', 'detail', updatedQuestion.id],
+        updatedQuestion,
+      )
+      queryClient.setQueryData(questionKey, (existing) =>
+        existing
+          ? {
+              ...existing,
+              title: updatedQuestion.title,
+              technologyId: updatedQuestion.technologyId,
+              topicId: updatedQuestion.topicId,
+              difficulty: updatedQuestion.difficulty,
+              tagIds: updatedQuestion.tagIds,
+            }
+          : existing,
+      )
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['questions'] }),
+        queryClient.invalidateQueries({ queryKey: questionKey }),
+      ])
+    },
+  })
+  const answerEditMutation = useMutation({
+    mutationFn: (input: QuestionAnswerInput) => {
+      if (!current) {
+        throw new Error('The current practice question is unavailable.')
+      }
+      return updateQuestionAnswer(current.questionId, input)
+    },
+    onSuccess: async (updatedQuestion) => {
+      setIsAnswerEditing(false)
+      queryClient.setQueryData(
+        ['questions', 'detail', updatedQuestion.id],
+        updatedQuestion,
+      )
+      await queryClient.invalidateQueries({ queryKey: ['questions'] })
+      await queryClient.invalidateQueries({ queryKey: questionKey })
+    },
+  })
   const attemptMutation = useMutation({
-    mutationFn: (input: { confidence: PracticeConfidence } | { status: 'SKIPPED' }) => {
+    mutationFn: (
+      input: { confidence: PracticeConfidence } | { status: 'SKIPPED' },
+    ) => {
       if (!sessionId || !current) {
         throw new Error('The current practice question is unavailable.')
       }
@@ -137,20 +196,32 @@ export function PracticeSessionPage() {
 
   const lookupsError =
     technologiesQuery.error ?? topicsQuery.error ?? tagsQuery.error
+  const lookupsLoading =
+    technologiesQuery.isLoading || topicsQuery.isLoading || tagsQuery.isLoading
+  const displayedQuestion = questionQuery.data ?? current
   const questionMetadata = useMemo(() => {
     const technology = technologiesQuery.data?.find(
-      (item) => item.id === current?.technologyId,
+      (item) => item.id === displayedQuestion?.technologyId,
     )
-    const topic = topicsQuery.data?.find((item) => item.id === current?.topicId)
+    const topic = topicsQuery.data?.find(
+      (item) => item.id === displayedQuestion?.topicId,
+    )
     const tagById = new Map(
       (tagsQuery.data ?? []).map((tag) => [tag.id, tag.name]),
     )
     return {
       technology: technology?.name ?? 'Technology',
       topic: topic?.name ?? 'Topic',
-      tags: (current?.tagIds ?? []).map((tagId) => tagById.get(tagId) ?? tagId),
+      tags: (displayedQuestion?.tagIds ?? []).map(
+        (tagId) => tagById.get(tagId) ?? tagId,
+      ),
     }
-  }, [current, tagsQuery.data, technologiesQuery.data, topicsQuery.data])
+  }, [
+    displayedQuestion,
+    tagsQuery.data,
+    technologiesQuery.data,
+    topicsQuery.data,
+  ])
 
   function moveTo(nextIndex: number) {
     if (nextIndex < 0 || !session || nextIndex >= session.questions.length) {
@@ -162,7 +233,8 @@ export function PracticeSessionPage() {
   function completeSession() {
     if (!session) return
     const unfinished = session.questions.some(
-      (question) => question.status === 'PENDING' || question.status === 'SKIPPED',
+      (question) =>
+        question.status === 'PENDING' || question.status === 'SKIPPED',
     )
     if (
       unfinished &&
@@ -237,13 +309,18 @@ export function PracticeSessionPage() {
     revealMutation.error ??
     attemptMutation.error ??
     progressMutation.error ??
-    completeMutation.error
+    completeMutation.error ??
+    questionEditMutation.error ??
+    answerEditMutation.error
 
   return (
     <div className="page-stack">
       <PageHeader
         actions={
-          <Link className="text-sm underline-offset-4 hover:underline" to="/practice">
+          <Link
+            className="text-sm underline-offset-4 hover:underline"
+            to="/practice"
+          >
             <span className="inline-flex items-center gap-2">
               <ArrowLeft aria-hidden="true" size={15} />
               Practice setup
@@ -264,7 +341,7 @@ export function PracticeSessionPage() {
       {mutationError && (
         <ErrorState
           message={getErrorMessage(mutationError)}
-          title="Could not save practice progress"
+          title="Could not save practice changes"
         />
       )}
       {questionQuery.isLoading ? (
@@ -296,30 +373,118 @@ export function PracticeSessionPage() {
                 {questionMetadata.topic}
               </Badge>
               <Badge className="bg-muted text-muted-foreground">
-                {current.difficulty}
+                {displayedQuestion?.difficulty ?? current.difficulty}
               </Badge>
               {questionMetadata.tags.map((tag) => (
                 <Badge
-                  className="bg-transparent text-muted-foreground"
+                  className="text-muted-foreground bg-transparent"
                   key={tag}
                 >
                   {tag}
                 </Badge>
               ))}
             </div>
-            <CardTitle className="text-xl leading-8">
-              {current.title}
-            </CardTitle>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <CardTitle className="text-xl leading-8">
+                {displayedQuestion?.title ?? current.title}
+              </CardTitle>
+              <Button
+                disabled={
+                  lookupsLoading ||
+                  Boolean(lookupsError) ||
+                  questionEditMutation.isPending
+                }
+                onClick={() => setIsQuestionEditing(true)}
+                type="button"
+                variant="outline"
+              >
+                <Pencil aria-hidden="true" size={15} />
+                Edit question
+              </Button>
+            </div>
             <p className="text-muted-foreground text-sm">
               Attempt status: {current.status.toLowerCase()}
               {current.confidence ? ` · Confidence ${current.confidence}` : ''}
             </p>
           </CardHeader>
-          <CardContent className="grid gap-6">
+          <CardContent className="grid gap-6 pb-32">
+            {isQuestionEditing &&
+              (lookupsLoading ? (
+                <LoadingState label="Loading question editor" />
+              ) : (
+                <QuestionForm
+                  isPending={questionEditMutation.isPending}
+                  mode="edit"
+                  onCancel={() => setIsQuestionEditing(false)}
+                  onSubmit={(input) => questionEditMutation.mutate(input)}
+                  question={displayedQuestion ?? current}
+                  tags={tagsQuery.data ?? []}
+                  technologies={technologiesQuery.data ?? []}
+                  topics={topicsQuery.data ?? []}
+                />
+              ))}
+            <section
+              aria-labelledby="confidence-heading"
+              className="grid gap-2"
+            >
+              <h2 className="font-semibold" id="confidence-heading">
+                Confidence
+              </h2>
+              <div className="flex justify-end gap-1">
+                {confidenceOptions.map((option) => (
+                  <button
+                    aria-label={`Confidence ${option.value}: ${option.label}. ${option.description}`}
+                    aria-pressed={current.confidence === option.value}
+                    className={`rounded border px-2 py-1 text-xs font-semibold transition ${
+                      current.confidence === option.value
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border bg-card text-foreground hover:bg-muted'
+                    }`}
+                    disabled={attemptMutation.isPending}
+                    key={option.value}
+                    onClick={() =>
+                      attemptMutation.mutate({ confidence: option.value })
+                    }
+                    title={`${option.value} · ${option.label}: ${option.description}`}
+                    type="button"
+                  >
+                    {option.value}
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {question.revealedAt ? (
               <section aria-label="Saved answer" className="grid gap-3">
-                <h2 className="font-semibold">Saved answer</h2>
-                {question.answer ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-semibold">Saved answer</h2>
+                  {!isAnswerEditing && (
+                    <Button
+                      onClick={() => {
+                        setAnswerDraft(
+                          question.answer
+                            ? { ...question.answer }
+                            : { content: '', format: 'MARKDOWN' },
+                        )
+                        setIsAnswerEditing(true)
+                      }}
+                      type="button"
+                      variant="outline"
+                    >
+                      <Pencil aria-hidden="true" size={15} />
+                      {question.answer ? 'Edit answer' : 'Add answer'}
+                    </Button>
+                  )}
+                </div>
+                {isAnswerEditing ? (
+                  <AnswerEditor
+                    isSaving={answerEditMutation.isPending}
+                    onCancel={() => setIsAnswerEditing(false)}
+                    onChange={setAnswerDraft}
+                    onSave={(answer) => answerEditMutation.mutate(answer)}
+                    value={answerDraft}
+                  />
+                ) : question.answer ? (
                   <AnswerContent answer={question.answer} />
                 ) : (
                   <AnswerContent />
@@ -344,40 +509,10 @@ export function PracticeSessionPage() {
               </div>
             )}
 
-            <section aria-labelledby="confidence-heading" className="grid gap-3">
-              <div>
-                <h2 className="font-semibold" id="confidence-heading">
-                  How confident are you?
-                </h2>
-                <p className="text-muted-foreground mt-1 text-sm">
-                  Choosing a level marks this question answered.
-                </p>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {confidenceOptions.map((option) => (
-                  <button
-                    aria-pressed={current.confidence === option.value}
-                    className={`rounded-xl border p-3 text-left transition hover:border-primary ${
-                      current.confidence === option.value
-                        ? 'border-primary bg-primary/5'
-                        : ''
-                    }`}
-                    disabled={attemptMutation.isPending}
-                    key={option.value}
-                    onClick={() =>
-                      attemptMutation.mutate({ confidence: option.value })
-                    }
-                    type="button"
-                  >
-                    <span className="font-semibold">
-                      {option.value} · {option.label}
-                    </span>
-                    <span className="text-muted-foreground mt-1 block text-sm">
-                      {option.description}
-                    </span>
-                  </button>
-                ))}
-              </div>
+            <section
+              aria-label="Practice question actions"
+              className="grid gap-3"
+            >
               <div>
                 <Button
                   disabled={
@@ -393,7 +528,7 @@ export function PracticeSessionPage() {
               </div>
             </section>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <div className="practice-navigation border-border bg-card/95 shadow-card fixed bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 pt-4 backdrop-blur">
               <Button
                 disabled={index === 0 || progressMutation.isPending}
                 onClick={() => moveTo(index - 1)}
@@ -411,14 +546,14 @@ export function PracticeSessionPage() {
                     type="button"
                     variant="ghost"
                   >
-                    Complete early
+                    Exit
                   </Button>
                   <Button
                     disabled={progressMutation.isPending}
                     onClick={() => moveTo(index + 1)}
                     type="button"
                   >
-                    Next question
+                    Next
                     <ArrowRight aria-hidden="true" size={15} />
                   </Button>
                 </div>
@@ -428,7 +563,9 @@ export function PracticeSessionPage() {
                   onClick={completeSession}
                   type="button"
                 >
-                  {completeMutation.isPending ? 'Completing…' : 'Complete session'}
+                  {completeMutation.isPending
+                    ? 'Completing…'
+                    : 'Complete session'}
                 </Button>
               )}
             </div>

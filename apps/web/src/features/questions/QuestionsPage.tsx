@@ -274,7 +274,7 @@ export function QuestionsPage() {
             <label className="text-sm font-medium" htmlFor={searchInputId}>
               Search questions
             </label>
-            <div className="border-border focus-within:ring-primary flex items-center gap-2 rounded-xl border bg-white px-3 focus-within:ring-2">
+            <div className="border-border focus-within:ring-primary bg-card flex items-center gap-2 rounded-xl border px-3 focus-within:ring-2">
               <Search
                 aria-hidden="true"
                 className="text-muted-foreground"
@@ -328,7 +328,7 @@ export function QuestionsPage() {
                   Technology
                 </label>
                 <select
-                  className="border-border rounded-lg border bg-white px-3 py-2.5 text-sm"
+                  className="border-border bg-card rounded-lg border px-3 py-2.5 text-sm"
                   id={technologyFilterId}
                   onChange={(event) =>
                     updateSearchParams({
@@ -356,7 +356,7 @@ export function QuestionsPage() {
                   Topic
                 </label>
                 <select
-                  className="border-border rounded-lg border bg-white px-3 py-2.5 text-sm"
+                  className="border-border bg-card rounded-lg border px-3 py-2.5 text-sm"
                   id={topicFilterId}
                   onChange={(event) =>
                     updateSearchParams({
@@ -383,7 +383,7 @@ export function QuestionsPage() {
                   Difficulty
                 </label>
                 <select
-                  className="border-border rounded-lg border bg-white px-3 py-2.5 text-sm"
+                  className="border-border bg-card rounded-lg border px-3 py-2.5 text-sm"
                   id={difficultyFilterId}
                   onChange={(event) =>
                     updateSearchParams({
@@ -407,7 +407,7 @@ export function QuestionsPage() {
                   Answer status
                 </label>
                 <select
-                  className="border-border rounded-lg border bg-white px-3 py-2.5 text-sm"
+                  className="border-border bg-card rounded-lg border px-3 py-2.5 text-sm"
                   id={answerStatusFilterId}
                   onChange={(event) =>
                     updateSearchParams({
@@ -430,7 +430,7 @@ export function QuestionsPage() {
                   Sort by
                 </label>
                 <select
-                  className="border-border rounded-lg border bg-white px-3 py-2.5 text-sm"
+                  className="border-border bg-card rounded-lg border px-3 py-2.5 text-sm"
                   id={sortFilterId}
                   onChange={(event) =>
                     updateSearchParams({ sort: event.target.value })
@@ -449,7 +449,7 @@ export function QuestionsPage() {
                 </select>
               </div>
 
-              <details className="border-border rounded-lg border bg-white sm:col-span-2 lg:col-span-3">
+              <details className="border-border bg-card rounded-lg border sm:col-span-2 lg:col-span-3">
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm">
                   <SlidersHorizontal
                     aria-hidden="true"

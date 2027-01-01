@@ -3,7 +3,7 @@ import type {
   QuestionListItem,
 } from '@developer-prep/shared'
 import { ArrowRight } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card, CardContent } from '@/components/ui/card'
@@ -14,6 +14,8 @@ interface QuestionCardProps {
   technologyName: string
   topicName: string
   tagNames: string[]
+  hideDetails?: boolean
+  detailsPath?: string
 }
 
 const difficultyStyles: Record<QuestionDifficulty, string> = {
@@ -27,7 +29,11 @@ export function QuestionCard({
   technologyName,
   topicName,
   tagNames,
+  hideDetails = false,
+  detailsPath,
 }: QuestionCardProps) {
+  const location = useLocation()
+
   return (
     <Card>
       <CardContent className="grid gap-3 p-5">
@@ -67,16 +73,21 @@ export function QuestionCard({
             ))}
           </ul>
         )}
-        <Link
-          className={cn(
-            buttonVariants({ variant: 'ghost', size: 'sm' }),
-            'w-fit justify-self-end',
-          )}
-          to={`/questions/${question.id}`}
-        >
-          View details
-          <ArrowRight aria-hidden="true" size={15} />
-        </Link>
+        {!hideDetails && (
+          <Link
+            className={cn(
+              buttonVariants({ variant: 'ghost', size: 'sm' }),
+              'w-fit justify-self-end',
+            )}
+            to={{
+              pathname: detailsPath ?? `/questions/${question.id}`,
+              search: location.search,
+            }}
+          >
+            View details
+            <ArrowRight aria-hidden="true" size={15} />
+          </Link>
+        )}
       </CardContent>
     </Card>
   )

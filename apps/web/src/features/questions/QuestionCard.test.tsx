@@ -60,4 +60,21 @@ describe('QuestionCard', () => {
     expect(markup).not.toContain('Custom tags')
     expect(markup).toContain('View details')
   })
+
+  it('preserves the question list query when opening question details', () => {
+    const markup = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/questions?difficulty=MEDIUM']}>
+        <QuestionCard
+          question={baseQuestion}
+          technologyName="JavaScript"
+          topicName="Closures"
+          tagNames={[]}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(markup).toContain(
+      `href="/questions/${baseQuestion.id}?difficulty=MEDIUM"`,
+    )
+  })
 })

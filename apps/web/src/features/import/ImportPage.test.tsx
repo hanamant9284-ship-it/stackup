@@ -128,67 +128,68 @@ describe('ImportPage', () => {
           content: '### Short Answer\n\nA closure retains lexical scope.',
         },
       })
-
-      it('keeps invalid records visible and reports per-record save failures', async () => {
-        const user = userEvent.setup()
-        vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
-        questionApi.listQuestions.mockResolvedValue({
-          items: [],
-          pagination: { page: 1, limit: 100, totalItems: 0, totalPages: 0 },
-        })
-        questionApi.createQuestion
-          .mockRejectedValueOnce(new Error('The API rejected this record.'))
-          .mockResolvedValueOnce({})
-        renderImportPage()
-
-        await user.selectOptions(
-          screen.getByLabelText('Pasted content format'),
-          'json',
-        )
-        await user.type(
-          screen.getByLabelText('Import content'),
-          JSON.stringify({
-            questions: [
-              {
-                title: 'First valid question',
-                technology: 'JavaScript',
-                topic: 'Closures',
-                difficulty: 'MEDIUM',
-              },
-              {
-                title: 'Missing difficulty',
-                technology: 'JavaScript',
-                topic: 'Closures',
-              },
-              {
-                title: 'Second valid question',
-                technology: 'JavaScript',
-                topic: 'Closures',
-                difficulty: 'EASY',
-              },
-            ],
-          }),
-        )
-        await user.click(screen.getByRole('button', { name: /parse and preview/i }))
-        await screen.findByText('Invalid')
-        expect(
-          screen.getByRole('heading', { name: 'Preview (3 records)' }),
-        ).toBeTruthy()
-        expect(
-          screen.queryByRole('checkbox', { name: 'Select question 2' }),
-        ).toBeNull()
-
-        await user.click(
-          screen.getByRole('button', { name: /confirm and import/i }),
-        )
-
-        const result = await screen.findByRole('status')
-        expect(result.textContent).toContain('Created 1 question.')
-        expect(result.textContent).toContain(
-          'Record 1: The API rejected this record.',
-        )
-        expect(questionApi.createQuestion).toHaveBeenCalledTimes(2)
-      })
     })
+  })
+
+  it('keeps invalid records visible and reports per-record save failures', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+    questionApi.listQuestions.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 100, totalItems: 0, totalPages: 0 },
+    })
+    questionApi.createQuestion
+      .mockRejectedValueOnce(new Error('The API rejected this record.'))
+      .mockResolvedValueOnce({})
+    renderImportPage()
+
+    await user.selectOptions(
+      screen.getByLabelText('Pasted content format'),
+      'json',
+    )
+    const source = screen.getByLabelText('Import content')
+    await user.click(source)
+    await user.paste(
+      JSON.stringify({
+        questions: [
+          {
+            title: 'First valid question',
+            technology: 'JavaScript',
+            topic: 'Closures',
+            difficulty: 'MEDIUM',
+          },
+          {
+            title: 'Missing difficulty',
+            technology: 'JavaScript',
+            topic: 'Closures',
+          },
+          {
+            title: 'Second valid question',
+            technology: 'JavaScript',
+            topic: 'Closures',
+            difficulty: 'EASY',
+          },
+        ],
+      }),
+    )
+    await user.click(screen.getByRole('button', { name: /parse and preview/i }))
+    await screen.findByText('Invalid')
+    expect(
+      screen.getByRole('heading', { name: 'Preview (3 records)' }),
+    ).toBeTruthy()
+    expect(
+      screen.queryByRole('checkbox', { name: 'Select question 2' }),
+    ).toBeNull()
+
+    await user.click(
+      screen.getByRole('button', { name: /confirm and import/i }),
+    )
+
+    const result = await screen.findByRole('status')
+    expect(result.textContent).toContain('Created 1 question.')
+    expect(result.textContent).toContain(
+      'Record 1: The API rejected this record.',
+    )
+    expect(questionApi.createQuestion).toHaveBeenCalledTimes(2)
   })
 })

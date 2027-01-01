@@ -50,4 +50,32 @@ describe('AnswerEditor', () => {
       format: 'PLAIN_TEXT',
     })
   })
+
+  it('edits short answers without exposing other saved aids', () => {
+    const onChange = vi.fn()
+    render(
+      <AnswerEditor
+        onChange={onChange}
+        value={{
+          content: '',
+          format: 'MARKDOWN',
+          mainPoints: 'Existing main points',
+          memoryMap: 'Existing memory map',
+        }}
+      />,
+    )
+
+    expect(screen.queryByLabelText('Main points')).toBeNull()
+    expect(screen.queryByLabelText('Memory map')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Short answer'), {
+      target: { value: 'A function and its captured scope.' },
+    })
+    expect(onChange).toHaveBeenLastCalledWith({
+      content: '',
+      format: 'MARKDOWN',
+      shortAnswer: 'A function and its captured scope.',
+      mainPoints: 'Existing main points',
+      memoryMap: 'Existing memory map',
+    })
+  })
 })

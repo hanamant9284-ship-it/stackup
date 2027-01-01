@@ -1,0 +1,237 @@
+.flashcards-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  gap: 0.5rem;
+  padding: clamp(0.25rem, 0.5vw, 0.5rem);
+  background: var(--background);
+  font-family:
+    'Inter', 'Avenir Next', Avenir, ui-sans-serif, system-ui, sans-serif;
+}
+
+.flashcards-shell {
+  display: grid;
+  width: min(92vw, 86rem);
+  gap: 0.25rem;
+}
+
+.flashcards-toolbar,
+.flashcard-answer-heading,
+.flashcard-navigation,
+.flashcard-confidence-options,
+.flashcard-editor-actions {
+  display: flex;
+  align-items: center;
+}
+
+.flashcard-answer-heading,
+.flashcard-navigation {
+  justify-content: space-between;
+}
+
+.flashcards-toolbar {
+  min-height: 1.25rem;
+}
+
+.flashcards-label,
+.flashcard-side-label {
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.flashcard-stage {
+  position: relative;
+  display: grid;
+  place-items: start center;
+  perspective: 1200px;
+}
+
+.flashcard-controls-on-card {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  left: 50%;
+  display: flex;
+  width: min(92vw, 67svh, 46rem);
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
+  transform: translateX(-50%);
+}
+
+.flashcard-navigation {
+  gap: 0.35rem;
+}
+
+.flashcard {
+  position: relative;
+  width: min(92vw, 67svh, 46rem);
+  aspect-ratio: 210 / 297;
+  cursor: pointer;
+  touch-action: manipulation;
+  transform-style: preserve-3d;
+  transition: transform 450ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.flashcard.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  position: absolute;
+  display: flex;
+  inset: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  padding: clamp(1.5rem, 5vw, 3.5rem);
+  padding-top: 4.5rem;
+  background: var(--card);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.12);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-front h1 {
+  max-width: 66rem;
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.flashcard-back {
+  padding: 0;
+  transform: rotateY(180deg);
+}
+
+.flashcard-answer-area {
+  position: absolute;
+  inset: 8% 5% 2%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 1rem;
+}
+
+.flashcard-answer-heading {
+  margin-top: 0;
+}
+
+.flashcard-answer {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-weight: 400;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.flashcard-answer.markdown-answer {
+  font-size: 1rem;
+}
+
+.flashcard-editor {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.flashcard-editor label {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.flashcard-editor textarea {
+  min-height: 9rem;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  background: var(--background);
+  font: inherit;
+  line-height: 1.5;
+}
+
+.flashcard-editor textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.flashcard-editor-actions {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.flashcard-confidence-options {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.flashcard-control-button {
+  height: 2rem;
+  width: 2rem;
+}
+
+.flashcard-confidence-button {
+  height: 1.75rem;
+  width: 1.75rem;
+  font-size: 0.7rem;
+}
+
+@media (max-width: 640px) {
+  .flashcards-shell {
+    width: min(100vw, 86rem);
+  }
+
+  .flashcard {
+    width: min(100vw, 56svh, 38rem);
+  }
+
+  .flashcard-controls-on-card {
+    width: min(100vw, 56svh, 38rem);
+  }
+
+  .flashcard-face {
+    border-radius: 1.25rem;
+    padding: 1.5rem;
+    padding-top: 4rem;
+  }
+
+  .flashcard-back {
+    padding: 0;
+  }
+
+  .flashcard-front h1 {
+    font-size: clamp(1.375rem, 6vw, 1.875rem);
+  }
+}
+
+.flashcard-error,
+.flashcards-notice {
+  color: var(--destructive);
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flashcard {
+    transition: none;
+  }
+}
